@@ -170,7 +170,7 @@ const fbLayer = async () => {
   const B = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const [A,F,U] = await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js'),import(B+'firebase-auth.js')]);
   const app=A.initializeApp(firebaseConfig), fs=F.getFirestore(app), au=U.getAuth(app);
-  let mosqueId=null, userProfile=null, otpMode='signin', signingUp=false; const watchers={}; const stops={};
+  let mosqueId=null, userProfile=null, otpMode='signin', signingUp=false, setupRequiredUser=null; const watchers={}; const stops={};
   const clearAllVerifiers=()=>{
     const registry=window.__mosqueRecaptchaByContainer||{};
     Object.entries(registry).forEach(([id,v])=>{try{if(v&&typeof v.clear==='function')v.clear();}catch(_){} const el=document.getElementById(id);if(el)el.replaceChildren();});
@@ -199,7 +199,8 @@ const fbLayer = async () => {
     if(!profDoc && user.phoneNumber){
       try { const q=F.query(F.collection(fs,'users'),F.where('phone','==',user.phoneNumber)); const snap=await F.getDocs(q); if(snap.docs[0]) profDoc=snap.docs[0]; } catch(e){ console.warn('ফোন দিয়ে প্রোফাইল খোঁজা যায়নি:',e); }
     }
-    if(!profDoc){ sessionStorage.removeItem('mm_s'); window.__mosqueOtp=null; try{ await U.signOut(au); }catch(_){} toast('এই লগইনটি কোনো মসজিদ অ্যাকাউন্টে যুক্ত নয়। ইমেইল দিয়ে লগইন করে প্রোফাইলে মোবাইল নম্বর যুক্ত করুন।'); later(); return; }
+    if(!profDoc){ setupRequiredUser=user; sessionStorage.removeItem('mm_s'); window.__mosqueOtp=null; later(); return; }
+    setupRequiredUser=null;
     userProfile={...profDoc.data(),id:profDoc.id}; mosqueId=userProfile.mosqueId; activeOrg=mosqueId; sessionStorage.setItem('mm_s',profDoc.id);
     if(!mosqueId) throw new Error('ব্যবহারকারীর মসজিদ সংযুক্ত নেই।');
     S.admins=[userProfile];
@@ -215,7 +216,8 @@ const fbLayer = async () => {
   };
   U.onAuthStateChanged(au,u=>!signingUp&&activate(u).catch(e=>{console.error(e);toast(e.message);}));
   return {
-    auth:au, U, F, fs, activate, getProfile:()=>userProfile,
+    auth:au, U, F, fs, activate, getProfile:()=>userProfile, getSetupUser:()=>setupRequiredUser,
+    completeExistingAccountSetup:async(data)=>{const user=au.currentUser;if(!user||!setupRequiredUser||user.uid!==setupRequiredUser.uid)throw new Error('প্রথমে আপনার ইমেইল অ্যাকাউন্টে লগইন করুন।');const phone=np(data.phone);if(!phoneOk(phone))throw new Error('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)।');const mref=F.doc(F.collection(fs,'mosques'));await F.setDoc(mref,{name:data.mosqueName.trim(),address:(data.address||'').trim(),ownerUid:user.uid,createdAt:F.serverTimestamp(),schemaVersion:1});try{await F.setDoc(F.doc(fs,'users',user.uid),{name:(data.name||'').trim(),title:(data.title||'').trim(),email:user.email||'',phone,mosqueId:mref.id,role:'owner',createdAt:F.serverTimestamp()});await F.setDoc(F.doc(fs,'mosques',mref.id,'mosque_profile','main'),{name:data.mosqueName.trim(),address:(data.address||'').trim(),logo:defaultLogo(data.mosqueName),pad:'',about:'',accountStart:iso(),publicTxns:'yes'});}catch(e){try{await F.deleteDoc(mref);}catch(_){}throw e;}setupRequiredUser=null;await activate(user);return true;},
     sub:(c,fn)=>{(watchers[c]||=[]).push(fn);if(c==='admins'&&userProfile)fn([userProfile]);else if(!USE_FIREBASE)fn([]);},
     add:async(c,o)=>{if(!mosqueId)throw new Error('প্রথমে লগইন করুন');const clean={...o};delete clean.id;const ref=await F.addDoc(tenantCol(c),clean);return ref.id;},
     set:async(c,id,o)=>{if(!mosqueId)throw new Error('প্রথমে লগইন করুন');const clean={...o};delete clean.id;if(c==='admins')await F.setDoc(F.doc(fs,'users',id),clean,{merge:true});else await F.setDoc(F.doc(fs,'mosques',mosqueId,c,id),clean,{merge:true});},
@@ -402,7 +404,10 @@ const auth = {
     alert('OTP যাচাই সফল। মসজিদের অ্যাকাউন্ট তৈরি হয়েছে। এখন ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।'); location.reload();
   },
   async cancelRegisterOtp() { await db.cancelRegistration(); const panel=document.getElementById('register-otp-panel');if(panel)panel.remove();const form=document.querySelector('form[data-f=register]');if(form)HTMLFormElement.prototype.querySelectorAll.call(form,'label,.row,p').forEach(el=>el.hidden=false);toast('নিবন্ধন বাতিল করা হয়েছে।'); },
-  async login(f){const email=(f.email.value||'').trim().toLowerCase();if(!email)return toast('ইমেইল লিখুন');await db.loginEmail(email,f.pw.value);for(let i=0;i<30&&!me();i++)await new Promise(r=>setTimeout(r,200));if(!me()){await db.signOut();throw new Error('এই ইমেইলের সঙ্গে মসজিদের ব্যবহারকারী প্রোফাইল পাওয়া যায়নি।');}location.hash='home';location.reload();},
+  async login(f){const email=(f.email.value||'').trim().toLowerCase();if(!email)return toast('ইমেইল লিখুন');await db.loginEmail(email,f.pw.value);for(let i=0;i<30&&!me()&&!db.getSetupUser();i++)await new Promise(r=>setTimeout(r,200));if(db.getSetupUser()){location.hash='setup';later();return;}if(!me()){throw new Error('অ্যাকাউন্ট যাচাই হচ্ছে। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।');}location.hash='home';location.reload();},
+  async setupSendPhoneOtp(f){const phone=np(f.phone.value);if(!phoneOk(phone))throw new Error('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)।');try{await db.linkPhone(phone);}catch(e){throw new Error(fbErr(e));}toast('OTP পাঠানো হয়েছে। SMS কোড লিখুন।');},
+  async setupConfirmPhoneOtp(f){try{await db.confirmPhoneOtp(f.otp.value.trim());}catch(e){throw new Error(fbErr(e));}later();toast('মোবাইল নম্বর যাচাই হয়েছে। এখন মসজিদের তথ্য পূরণ করুন।');},
+  async completeExistingSetup(f){const data={name:f.nm.value,title:f.title.value,phone:db.getSetupUser()?.phoneNumber||'',mosqueName:f.mosqueName.value,address:f.address.value};await db.completeExistingAccountSetup(data);location.hash='home';location.reload();},
   async sendOtp(f){const phone=np(f.phone.value);if(!phoneOk(phone))return toast('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)');try{await db.sendPhoneOtp(phone);}catch(e){throw new Error(fbErr(e));}const vf=$('#otp-area');if(vf){const vp=HTMLFormElement.prototype.querySelector.call(vf,'input[name=phone]');if(vp)vp.value=phone;}$('#otp-area').hidden=false;toast('OTP পাঠানো হয়েছে। SMS থেকে কোড লিখুন।');},
   async verifyOtp(f){try{await db.loginPhone(np(f.phone.value),f.otp.value.trim());}catch(e){throw new Error(fbErr(e));}for(let i=0;i<30&&!me();i++)await new Promise(r=>setTimeout(r,200));if(!me()){await db.signOut();throw new Error('এই মোবাইল নম্বরটি কোনো মসজিদ অ্যাকাউন্টের সঙ্গে যুক্ত নয়।');}location.hash='home';location.reload();},
   async linkPhone(f){const phone=np(f.phone.value);if(!phoneOk(phone))return toast('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)');try{await db.linkPhone(phone);}catch(e){throw new Error(fbErr(e));}toast('অ্যাকাউন্ট সংযুক্তির OTP পাঠানো হয়েছে। নিচের ঘরে কোড দিন।');},
@@ -539,6 +544,7 @@ function summary(admin) {
   <div class="card"><h3>আয়-ব্যয়ের চিত্র</h3>${chart()}</div>`;
 }
 const V = {};
+V.setup = () => { const linked=db.getSetupUser()?.phoneNumber; return `<h2>মসজিদ অ্যাকাউন্ট সম্পন্ন করুন</h2><div class="card"><p>আপনার বর্তমান ইমেইল অ্যাকাউন্ট অপরিবর্তিত থাকবে। আগে মোবাইল OTP দিয়ে একই অ্যাকাউন্টে নম্বর যুক্ত করুন।</p>${!linked ? `<form data-f="setupSendPhoneOtp"><label>মোবাইল নম্বর<input name="phone" type="tel" placeholder="+8801XXXXXXXXX" required></label><div id="link-recaptcha-container"></div><button class="pri">OTP পাঠান</button></form><form data-f="setupConfirmPhoneOtp"><label>SMS OTP<input name="otp" inputmode="numeric" required></label><button>OTP যাচাই করুন</button></form>` : `<p>যাচাইকৃত মোবাইল: ${bn(esc(linked))}</p><form data-f="completeExistingSetup"><label>আপনার নাম<input name="nm" required></label><label>পদবি (ঐচ্ছিক)<input name="title"></label><label>মসজিদের নাম<input name="mosqueName" required></label><label>মসজিদের ঠিকানা<input name="address"></label><button class="pri">মসজিদ অ্যাকাউন্ট তৈরি করুন</button></form>`}<p class="mute">আপনার Firebase UID ও ইমেইল-পাসওয়ার্ড অ্যাকাউন্ট মুছে বা বদলে দেওয়া হবে না।</p></div>`; };
 V.adminProfile = () => `<h2>অ্যাকাউন্ট প্রোফাইল</h2><div class="card"><p>নাম: ${esc(me()?.name||'')}</p><p>মোবাইল: ${bn(esc(me()?.phone||''))}</p><p>ইমেইল: ${esc(me()?.email||'')}</p><p>ভূমিকা: ${esc(me()?.role||'')}</p><button class="pri" data-a="editAdmin">প্রোফাইল সম্পাদনা</button></div><div class="card"><h3>একই অ্যাকাউন্টে মোবাইল OTP যুক্ত করুন</h3><form data-f="linkPhone"><label>মোবাইল নম্বর<input name="phone" type="tel" placeholder="+8801XXXXXXXXX" required></label><div id="link-recaptcha-container"></div><button>OTP পাঠান ও নম্বর যুক্ত করুন</button></form><form data-f="confirmLink"><label>SMS OTP<input name="otp" inputmode="numeric" required></label><button class="pri">OTP যাচাই করে একই অ্যাকাউন্টে যুক্ত করুন</button></form></div>`;
 V.developer = () => `<h2>ডেভেলপার পরিচিতি</h2><div class="card"><h3>Gazi Md. Kaichar Uddin</h3><p>অ্যাপের ডেভেলপার ও কারিগরি সহায়তা</p><p>ইমেইল: ${esc(OWNER.email)}</p><p>মোবাইল: ${bn(esc(OWNER.phone))}</p></div>`;
 V.contact = () => `<h2>যোগাযোগ ও সমস্যা জানান</h2><div class="card"><p>অ্যাপ ব্যবহারে সমস্যা হলে ডেভেলপারের সঙ্গে যোগাযোগ করুন।</p><p><a href="mailto:${esc(OWNER.email)}">${esc(OWNER.email)}</a></p><p><a href="https://wa.me/${OWNER.phone.replace(/\D/g,'')}" target="_blank">WhatsApp-এ যোগাযোগ</a></p></div>`;
@@ -603,9 +609,9 @@ V.login = () => {
 
 function render() {
   const f = document.activeElement, fid = f && f.id, pos = f && f.selectionStart;
-  const adm = !!me(), p = prof();
-  const r = adm ? (route === 'login' ? 'home' : route) : 'login';
-  const view = adm ? (V[r] || V.home) : V.login;
+  const adm = !!me(), setupPending=!!db.getSetupUser(), p = prof();
+  const r = setupPending ? 'setup' : (adm ? (route === 'login' ? 'home' : route) : 'login');
+  const view = setupPending ? V.setup : (adm ? (V[r] || V.home) : V.login);
   const nav = adm ? NAV_A : [];
   $('#app').innerHTML = `<header class="top"><img src="${logoFor(p)}" alt="মসজিদের লোগো"><h1>${esc(p.name) || 'মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ'}<br><small>${esc(p.address)}</small></h1>${adm ? `<small>${esc(me().name)}</small><button class="noprint" data-a="menu" aria-label="আরও">⋮</button>` : ''}</header><nav class="tabs">${nav.map(([k, n]) => `<a href="#${k}" class="${k === r ? 'on' : ''}">${n}</a>`).join('')}</nav><main><div class="print-letterhead">${p.pad ? `<img class="pad" src="${p.pad}" alt="মসজিদের প্যাড">` : `<img class="logo" src="${logoFor(p)}" alt="লোগো"><h1>${esc(p.name)||'মসজিদের নাম'}</h1><p>${esc(p.address)}</p><p>${p.founded?'প্রতিষ্ঠাকাল: '+bn(esc(p.founded))+' · ':''}মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ</p>`}<div class="rule"></div></div>${view()}</main>`;
   if (fid) { const e = document.getElementById(fid); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch {} } }
