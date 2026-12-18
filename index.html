@@ -173,20 +173,31 @@ const fbLayer = async () => {
   let mosqueId=null, userProfile=null, otpMode='signin', signingUp=false, setupRequiredUser=null; const watchers={}; const stops={};
   const clearAllVerifiers=()=>{
     const registry=window.__mosqueRecaptchaByContainer||{};
-    Object.entries(registry).forEach(([id,v])=>{try{if(v&&typeof v.clear==='function')v.clear();}catch(_){} const el=document.getElementById(id);if(el)el.replaceChildren();});
+    Object.values(registry).forEach(entry=>{const v=entry&&entry.verifier?entry.verifier:entry;try{if(v&&typeof v.clear==='function')v.clear();}catch(_){}});
     window.__mosqueRecaptchaByContainer={};
     window.__mosqueRecaptcha=null;
   };
   const makeVerifier=(containerId)=>{
-    // Clear any previous verifier/widget before attaching a new one to a DOM element.
-    clearAllVerifiers();
     const el=document.getElementById(containerId);
     if(!el) throw new Error('reCAPTCHA-এর জায়গাটি পাওয়া যায়নি। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।');
+    const registry=window.__mosqueRecaptchaByContainer||(window.__mosqueRecaptchaByContainer={});
+    const existing=registry[containerId];
+    // একই পেজ/কন্টেইনারে আবার OTP চাপলে নতুন verifier তৈরি নয়—আগেরটিই পুনর্ব্যবহার।
+    if(existing && existing.element===el && existing.verifier){
+      window.__mosqueRecaptcha=existing.verifier;
+      return existing.verifier;
+    }
+    // কন্টেইনার DOM বদলে গেলে পুরোনো widget পরিষ্কার করে নতুনটি তৈরি।
+    if(existing && existing.verifier){try{existing.verifier.clear();}catch(_){}}
+    Object.entries(registry).forEach(([id,entry])=>{
+      if(id!==containerId){const v=entry&&entry.verifier?entry.verifier:entry;try{if(v&&typeof v.clear==='function')v.clear();}catch(_){}}
+    });
+    window.__mosqueRecaptchaByContainer={};
     el.replaceChildren();
-    const v=new U.RecaptchaVerifier(au,el,{size:'invisible'});
-    window.__mosqueRecaptchaByContainer={[containerId]:v};
-    window.__mosqueRecaptcha=v;
-    return v;
+    const verifier=new U.RecaptchaVerifier(au,el,{size:'invisible'});
+    window.__mosqueRecaptchaByContainer[containerId]={verifier,element:el};
+    window.__mosqueRecaptcha=verifier;
+    return verifier;
   };
   const tenantCol=(c)=>F.collection(fs,'mosques',mosqueId,c);
   const notify=(c,a)=>(watchers[c]||[]).forEach(fn=>fn(a));
