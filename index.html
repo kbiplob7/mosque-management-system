@@ -228,7 +228,7 @@ const fbLayer = async () => {
   U.onAuthStateChanged(au,u=>!signingUp&&activate(u).catch(e=>{console.error(e);toast(e.message);}));
   return {
     auth:au, U, F, fs, activate, getProfile:()=>userProfile, getSetupUser:()=>setupRequiredUser,
-    completeExistingAccountSetup:async(data)=>{const user=au.currentUser;if(!user||!setupRequiredUser||user.uid!==setupRequiredUser.uid)throw new Error('প্রথমে আপনার ইমেইল অ্যাকাউন্টে লগইন করুন।');const phone=np(data.phone);if(!phoneOk(phone))throw new Error('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)।');const mref=F.doc(F.collection(fs,'mosques'));await F.setDoc(mref,{name:data.mosqueName.trim(),address:(data.address||'').trim(),ownerUid:user.uid,createdAt:F.serverTimestamp(),schemaVersion:1});try{await F.setDoc(F.doc(fs,'users',user.uid),{name:(data.name||'').trim(),title:(data.title||'').trim(),email:user.email||'',phone,mosqueId:mref.id,role:'owner',createdAt:F.serverTimestamp()});await F.setDoc(F.doc(fs,'mosques',mref.id,'mosque_profile','main'),{name:data.mosqueName.trim(),address:(data.address||'').trim(),logo:defaultLogo(data.mosqueName),pad:'',about:'',accountStart:iso(),publicTxns:'yes'});}catch(e){try{await F.deleteDoc(mref);}catch(_){}throw e;}setupRequiredUser=null;await activate(user);return true;},
+    completeExistingAccountSetup:async(data)=>{const user=au.currentUser;if(!user||!setupRequiredUser||user.uid!==setupRequiredUser.uid)throw new Error('প্রথমে আপনার ইমেইল অ্যাকাউন্টে লগইন করুন।');const phone=np(data.phone);if(!phoneOk(phone))throw new Error('বাংলাদেশি নম্বর (+8801XXXXXXXXX) অথবা Firebase পরীক্ষার নম্বর (+16505550101) দিন।');const mref=F.doc(F.collection(fs,'mosques'));await F.setDoc(mref,{name:data.mosqueName.trim(),address:(data.address||'').trim(),ownerUid:user.uid,createdAt:F.serverTimestamp(),schemaVersion:1});try{await F.setDoc(F.doc(fs,'users',user.uid),{name:(data.name||'').trim(),title:(data.title||'').trim(),email:user.email||'',phone,mosqueId:mref.id,role:'owner',createdAt:F.serverTimestamp()});await F.setDoc(F.doc(fs,'mosques',mref.id,'mosque_profile','main'),{name:data.mosqueName.trim(),address:(data.address||'').trim(),logo:defaultLogo(data.mosqueName),pad:'',about:'',accountStart:iso(),publicTxns:'yes'});}catch(e){try{await F.deleteDoc(mref);}catch(_){}throw e;}setupRequiredUser=null;await activate(user);return true;},
     sub:(c,fn)=>{(watchers[c]||=[]).push(fn);if(c==='admins'&&userProfile)fn([userProfile]);else if(!USE_FIREBASE)fn([]);},
     add:async(c,o)=>{if(!mosqueId)throw new Error('প্রথমে লগইন করুন');const clean={...o};delete clean.id;const ref=await F.addDoc(tenantCol(c),clean);return ref.id;},
     set:async(c,id,o)=>{if(!mosqueId)throw new Error('প্রথমে লগইন করুন');const clean={...o};delete clean.id;if(c==='admins')await F.setDoc(F.doc(fs,'users',id),clean,{merge:true});else await F.setDoc(F.doc(fs,'mosques',mosqueId,c,id),clean,{merge:true});},
@@ -366,12 +366,14 @@ COLS.forEach((c) => db.sub(c, (a) => { S[c]=a; loadedCollections.add(c); later()
 const sid = () => sessionStorage.getItem('mm_s');
 const me = () => S.admins.find((a) => a.id === sid() && ['owner','admin','viewer'].includes(a.role));
 const canManage = () => !!me() && me().role !== 'viewer';
-const phoneOk = (p) => /^\+8801\d{9}$/.test(np(p));
+const FIREBASE_TEST_PHONE = '+16505550101';
+// Firebase Console-এর Phone numbers for testing-এ যোগ করা নম্বরটি শুধু পরীক্ষার জন্য গ্রহণ করা হবে।
+const phoneOk = (p) => { const n = np(p); return /^\+8801\d{9}$/.test(n) || n === FIREBASE_TEST_PHONE; };
 /* Firebase OTP/Auth ত্রুটিগুলোকে বাংলায় বোধগম্য বার্তায় রূপান্তর */
 const fbErr = (e) => {
   const c = (e && e.code) || '';
   const map = {
-    'auth/invalid-phone-number': 'মোবাইল নম্বরটি সঠিক নয়। +8801XXXXXXXXX ফরম্যাটে (১১ ডিজিট 01 দিয়ে শুরু) দিন।',
+    'auth/invalid-phone-number': 'মোবাইল নম্বরটি সঠিক নয়। বাংলাদেশি নম্বর +8801XXXXXXXXX অথবা Firebase পরীক্ষার নম্বর +16505550101 দিন।',
     'auth/missing-phone-number': 'মোবাইল নম্বর দিন।',
     'auth/operation-not-allowed': 'Firebase Console-এ Phone Sign-in চালু নেই। Authentication → Sign-in method → Phone → Enable করুন।',
     'auth/unauthorized-domain': 'এই সাইটের ঠিকানা Firebase Authorized domains তালিকায় নেই। Console → Authentication → Settings → Authorized domains-এ যোগ করুন।',
@@ -398,7 +400,7 @@ const auth = {
   async joinMosque(f){const email=(f.email.value||'').trim().toLowerCase(),pw=f.pw.value; if(!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(pw)) throw new Error('পাসওয়ার্ড কমপক্ষে ৮ অক্ষর, অক্ষর ও সংখ্যা মিলিয়ে দিন'); await db.joinMosque({email,password:pw,name:f.nm.value,phone:f.phone.value,code:f.code.value}); alert('আপনাকে মসজিদের অ্যাকাউন্টে যুক্ত করা হয়েছে।');location.hash='home';location.reload();},
   async register(f) {
     const phone=np(f.phone.value), email=(f.email.value||'').trim().toLowerCase(), pw=f.pw.value, mosqueName=f.mosqueName.value.trim();
-    if(!phoneOk(phone))return toast('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)');
+    if(!phoneOk(phone))return toast('বাংলাদেশি নম্বর (+8801XXXXXXXXX) অথবা Firebase পরীক্ষার নম্বর (+16505550101) দিন');
     if(!email)return toast('ইমেইল ঠিকানা আবশ্যক');
     if(!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(pw))return toast('পাসওয়ার্ড কমপক্ষে ৮ অক্ষর, অক্ষর ও সংখ্যা মিলিয়ে দিন');
     if(!mosqueName)return toast('মসজিদের নাম লিখুন');
@@ -416,12 +418,12 @@ const auth = {
   },
   async cancelRegisterOtp() { await db.cancelRegistration(); const panel=document.getElementById('register-otp-panel');if(panel)panel.remove();const form=document.querySelector('form[data-f=register]');if(form)HTMLFormElement.prototype.querySelectorAll.call(form,'label,.row,p').forEach(el=>el.hidden=false);toast('নিবন্ধন বাতিল করা হয়েছে।'); },
   async login(f){const email=(f.email.value||'').trim().toLowerCase();if(!email)return toast('ইমেইল লিখুন');await db.loginEmail(email,f.pw.value);for(let i=0;i<30&&!me()&&!db.getSetupUser();i++)await new Promise(r=>setTimeout(r,200));if(db.getSetupUser()){location.hash='setup';later();return;}if(!me()){throw new Error('অ্যাকাউন্ট যাচাই হচ্ছে। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।');}location.hash='home';location.reload();},
-  async setupSendPhoneOtp(f){const phone=np(f.phone.value);if(!phoneOk(phone))throw new Error('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)।');try{await db.linkPhone(phone);}catch(e){throw new Error(fbErr(e));}toast('OTP পাঠানো হয়েছে। SMS কোড লিখুন।');},
+  async setupSendPhoneOtp(f){const phone=np(f.phone.value);if(!phoneOk(phone))throw new Error('বাংলাদেশি নম্বর (+8801XXXXXXXXX) অথবা Firebase পরীক্ষার নম্বর (+16505550101) দিন।');try{await db.linkPhone(phone);}catch(e){throw new Error(fbErr(e));}toast('OTP পাঠানো হয়েছে। SMS কোড লিখুন।');},
   async setupConfirmPhoneOtp(f){try{await db.confirmPhoneOtp(f.otp.value.trim());}catch(e){throw new Error(fbErr(e));}later();toast('মোবাইল নম্বর যাচাই হয়েছে। এখন মসজিদের তথ্য পূরণ করুন।');},
   async completeExistingSetup(f){const data={name:f.nm.value,title:f.title.value,phone:db.getSetupUser()?.phoneNumber||'',mosqueName:f.mosqueName.value,address:f.address.value};await db.completeExistingAccountSetup(data);location.hash='home';location.reload();},
-  async sendOtp(f){const phone=np(f.phone.value);if(!phoneOk(phone))return toast('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)');try{await db.sendPhoneOtp(phone);}catch(e){throw new Error(fbErr(e));}const vf=$('#otp-area');if(vf){const vp=HTMLFormElement.prototype.querySelector.call(vf,'input[name=phone]');if(vp)vp.value=phone;}$('#otp-area').hidden=false;toast('OTP পাঠানো হয়েছে। SMS থেকে কোড লিখুন।');},
+  async sendOtp(f){const phone=np(f.phone.value);if(!phoneOk(phone))return toast('বাংলাদেশি নম্বর (+8801XXXXXXXXX) অথবা Firebase পরীক্ষার নম্বর (+16505550101) দিন');try{await db.sendPhoneOtp(phone);}catch(e){throw new Error(fbErr(e));}const vf=$('#otp-area');if(vf){const vp=HTMLFormElement.prototype.querySelector.call(vf,'input[name=phone]');if(vp)vp.value=phone;}$('#otp-area').hidden=false;toast('OTP পাঠানো হয়েছে। SMS থেকে কোড লিখুন।');},
   async verifyOtp(f){try{await db.loginPhone(np(f.phone.value),f.otp.value.trim());}catch(e){throw new Error(fbErr(e));}for(let i=0;i<30&&!me();i++)await new Promise(r=>setTimeout(r,200));if(!me()){await db.signOut();throw new Error('এই মোবাইল নম্বরটি কোনো মসজিদ অ্যাকাউন্টের সঙ্গে যুক্ত নয়।');}location.hash='home';location.reload();},
-  async linkPhone(f){const phone=np(f.phone.value);if(!phoneOk(phone))return toast('সঠিক বাংলাদেশি মোবাইল নম্বর দিন (+8801XXXXXXXXX)');try{await db.linkPhone(phone);}catch(e){throw new Error(fbErr(e));}toast('অ্যাকাউন্ট সংযুক্তির OTP পাঠানো হয়েছে। নিচের ঘরে কোড দিন।');},
+  async linkPhone(f){const phone=np(f.phone.value);if(!phoneOk(phone))return toast('বাংলাদেশি নম্বর (+8801XXXXXXXXX) অথবা Firebase পরীক্ষার নম্বর (+16505550101) দিন');try{await db.linkPhone(phone);}catch(e){throw new Error(fbErr(e));}toast('অ্যাকাউন্ট সংযুক্তির OTP পাঠানো হয়েছে। নিচের ঘরে কোড দিন।');},
   async confirmLink(f){try{await db.confirmPhoneOtp(f.otp.value.trim());}catch(e){throw new Error(fbErr(e));}toast('মোবাইল নম্বরটি একই অ্যাকাউন্টে যুক্ত হয়েছে।');location.reload();},
   async reset(f){const email=(f.email.value||'').trim().toLowerCase();if(!email)return toast('ইমেইল লিখুন');await db.resetPassword(email);toast('পাসওয়ার্ড রিসেটের লিংক ইমেইলে পাঠানো হয়েছে।');},
 };
