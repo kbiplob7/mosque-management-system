@@ -74,7 +74,7 @@
     table.pf,table.pf>tbody,table.pf>tbody>tr,table.pf>tbody>tr>td{display:block;min-width:0;width:auto;border:0;padding:0}
     table.pf>thead,table.pf>tfoot{display:none}
     @media print{
-      @page{size:A4;margin:0}
+      @page{size:Legal;margin:0}
       html,body{overflow:visible}
       *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
       body:has(.ledger-document) #app{display:none!important}
@@ -89,7 +89,15 @@
       main{max-width:none!important;margin:0!important;padding:0 14mm!important}
       .md.ledger-document{padding:0 14mm!important}
       .pad-bg{display:block!important;position:fixed;left:0;top:0;width:100%;height:100%;object-fit:fill;z-index:-1}
-      .has-pad .pf-sp{height:42mm}.has-pad .pf-sp.f{height:30mm}
+      .has-pad .pf-sp{height:100mm;height:36vh}.has-pad .pf-sp.f{height:42mm;height:15vh}
+      .ov,.md.ledger-document{background:transparent!important}
+      .has-pad h2{font-size:14px!important;margin:4px 0 6px!important}
+      .has-pad h3{font-size:12px!important;margin:0 0 6px!important}
+      .has-pad .card{margin:6px 0!important;padding:9px!important}
+      .has-pad .stat{padding:7px!important}.has-pad .stat b{font-size:13px!important}.has-pad .stat span{font-size:10px!important;margin-bottom:3px!important}
+      .has-pad .grid{gap:6px!important;margin:6px 0!important}
+      .has-pad .member-ledger-heading h2{font-size:13px!important}
+      .has-pad,.has-pad p,.has-pad td,.has-pad th{font-size:10.5px}
       main.has-pad,.md.ledger-document.has-pad{padding:0 16mm!important}
       .has-pad .print-letterhead{display:none!important}
       .has-pad .stat,.has-pad .card,.has-pad .member-ledger-heading,.has-pad .hero{background:transparent!important;box-shadow:none!important}
