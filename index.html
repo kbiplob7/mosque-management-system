@@ -67,7 +67,7 @@
     #toast{display:none;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:50;background:#183c32;color:#fff;padding:11px 17px;border-radius:10px;max-width:calc(100% - 28px);box-shadow:var(--shadow)}
     .noprint{}
     @media(max-width:650px){.top{padding:13px 12px;gap:9px}.top h1{font-size:16px}.top>small{display:none}.top>button{padding:7px 9px;font-size:12px}main{margin:14px auto;padding:0 10px 35px}h2{font-size:19px}.card{padding:13px}.two{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:11px}.stat b{font-size:17px}.bar2>*{max-width:100%}.tabs{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:7px}.tabs a{min-height:48px;font-size:13px}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quick-grid a{min-height:68px;font-size:13px}.orgbar select{max-width:58%;flex:1}}
-    @media print{body{background:#fff}.top,.tabs,.noprint,button{display:none!important}.print-letterhead{display:block!important;text-align:center;border-bottom:2px solid #174f42;padding:0 0 12px;margin:0 0 16px}.print-letterhead img.logo{width:62px;height:62px;object-fit:contain;display:block;margin:0 auto 5px}.print-letterhead img.pad{width:100%;max-height:145px;object-fit:contain;margin-bottom:8px}.print-letterhead h1{font-size:20px;margin:2px}.print-letterhead p{margin:0;font-size:11px}.print-letterhead .rule{border-top:1px solid #777;margin-top:8px}main{max-width:none;margin:0;padding:0}.card,.stat{box-shadow:none;break-inside:avoid}.hero{color:#000;background:#eee}table{min-width:0;font-size:10px}th,td{padding:5px}}
+    @media print{body{background:#fff}.top,.tabs,.noprint,button,#app{display:none!important}#modal{display:block!important}.ov{position:static!important;display:block!important;background:#fff!important;padding:0!important;overflow:visible!important}.md.ledger-document{width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important}.print-letterhead{display:block!important;text-align:center;border-bottom:2px solid #174f42;padding:0 0 12px;margin:0 0 16px}.print-letterhead img.logo{width:62px;height:62px;object-fit:contain;display:block;margin:0 auto 5px}.print-letterhead img.pad{width:100%;max-height:145px;object-fit:contain;margin-bottom:8px}.print-letterhead h1{font-size:20px;margin:2px}.print-letterhead p{margin:0;font-size:11px}.print-letterhead .rule{border-top:1px solid #777;margin-top:8px}.member-ledger-heading{background:#fff!important;border:1px solid #777!important}.ledger-summary .stat,.stat{box-shadow:none;break-inside:avoid}table{min-width:0;font-size:10px}th,td{padding:5px}}
   </style>
 </head>
 <body>
@@ -90,6 +90,10 @@ const firebaseConfig = {
 };
 // Firebase cloud mode: mosque-scoped Firestore data with authenticated access.
 const USE_FIREBASE = true;
+// Firebase-এর প্রথম auth-state যাচাই শেষ না হওয়া পর্যন্ত লগইন/ড্যাশবোর্ড দেখাব না।
+let authReady = !USE_FIREBASE;
+// নিরাপত্তা-জাল: যাচাই ৭ সেকেন্ডে শেষ না হলেও লগইন পেজ দেখাবে।
+setTimeout(()=>{ if(!authReady){ authReady=true; try{later();}catch(_){} } },7000);
 const OWNER = { email: "kbiplob7@gmail.com", phone: "+8801823763987" };
 const SHEETS_URL = "";
 const SHEETS_TOKEN = "";
@@ -169,7 +173,7 @@ async function restoreLocalBackup(file) {
 const fbLayer = async () => {
   const B = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const [A,F,U] = await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js'),import(B+'firebase-auth.js')]);
-  const app=A.initializeApp(firebaseConfig), fs=F.getFirestore(app), au=U.getAuth(app);
+  const app=A.initializeApp(firebaseConfig), fs=F.initializeFirestore(app,{experimentalAutoDetectLongPolling:true,useFetchStreams:false}), au=U.getAuth(app);
   let mosqueId=null, userProfile=null, otpMode='signin', signingUp=false, setupRequiredUser=null; const watchers={}; const stops={};
   const clearAllVerifiers=()=>{
     const registry=window.__mosqueRecaptchaByContainer||{};
@@ -205,8 +209,9 @@ const fbLayer = async () => {
     Object.values(stops).forEach(x=>x()); Object.keys(stops).forEach(k=>delete stops[k]);
     Object.keys(S).forEach(k=>S[k]=[]); loadedCollections.clear(); mosqueId=null; userProfile=null;
     if(!user){ sessionStorage.removeItem('mm_s'); window.__mosqueOtp=null; clearAllVerifiers(); later(); return; }
-    let profDoc=null;
-    try { const us=await F.getDoc(F.doc(fs,'users',user.uid)); if(us.exists()) profDoc=us; } catch(e){ console.warn('users ডক পড়া যায়নি:',e); }
+    let profDoc=null, netErr=null;
+    try { const us=await F.getDoc(F.doc(fs,'users',user.uid)); if(us.exists()) profDoc=us; } catch(e){ netErr=e; console.warn('users ডক পড়া যায়নি:',e); }
+    if(!profDoc && netErr) throw new Error('ডেটাবেজের সাথে সংযোগ হয়নি ('+(netErr.code||netErr.message)+')। ইন্টারনেট ও Firebase Firestore/Rules পরীক্ষা করে পৃষ্ঠা রিফ্রেশ করুন।');
     if(!profDoc && user.phoneNumber){
       try { const q=F.query(F.collection(fs,'users'),F.where('phone','==',user.phoneNumber)); const snap=await F.getDocs(q); if(snap.docs[0]) profDoc=snap.docs[0]; } catch(e){ console.warn('ফোন দিয়ে প্রোফাইল খোঁজা যায়নি:',e); }
     }
@@ -225,7 +230,19 @@ const fbLayer = async () => {
     }
     later();
   };
-  U.onAuthStateChanged(au,u=>!signingUp&&activate(u).catch(e=>{console.error(e);toast(e.message);}));
+  U.onAuthStateChanged(au, async u => {
+    if (signingUp) return;
+    authReady = false;
+    try {
+      await Promise.race([activate(u), new Promise((_,rej)=>setTimeout(()=>rej(new Error('৭ সেকেন্ডেও Firebase-এর উত্তর আসেনি। ইন্টারনেট পরীক্ষা করে রিফ্রেশ করুন।')),7000))]);
+    } catch (e) {
+      console.error(e);
+      toast(e && e.message ? e.message : 'অ্যাকাউন্ট যাচাই করা যায়নি।');
+    } finally {
+      authReady = true;
+      later();
+    }
+  });
   return {
     auth:au, U, F, fs, activate, getProfile:()=>userProfile, getSetupUser:()=>setupRequiredUser,
     completeExistingAccountSetup:async(data)=>{const user=au.currentUser;if(!user||!setupRequiredUser||user.uid!==setupRequiredUser.uid)throw new Error('প্রথমে আপনার ইমেইল অ্যাকাউন্টে লগইন করুন।');if(!user.emailVerified)throw new Error('আগে ইমেইল ভেরিফিকেশন লিংকে ক্লিক করুন, তারপর লগইন করুন।');const phone=data.phone?np(data.phone):'';const mref=F.doc(F.collection(fs,'mosques'));await F.setDoc(mref,{name:data.mosqueName.trim(),address:(data.address||'').trim(),ownerUid:user.uid,createdAt:F.serverTimestamp(),schemaVersion:1});try{await F.setDoc(F.doc(fs,'users',user.uid),{name:(data.name||'').trim(),title:(data.title||'').trim(),email:user.email||'',phone,mosqueId:mref.id,role:'owner',createdAt:F.serverTimestamp()});await F.setDoc(F.doc(fs,'mosques',mref.id,'mosque_profile','main'),{name:data.mosqueName.trim(),address:(data.address||'').trim(),logo:defaultLogo(data.mosqueName),pad:'',about:'',accountStart:iso(),publicTxns:'yes'});}catch(e){try{await F.deleteDoc(mref);}catch(_){}throw e;}setupRequiredUser=null;await activate(user);return true;},
@@ -418,7 +435,7 @@ const auth = {
     alert('OTP যাচাই সফল। মসজিদের অ্যাকাউন্ট তৈরি হয়েছে। এখন ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।'); location.reload();
   },
   async cancelRegisterOtp() { await db.cancelRegistration(); const panel=document.getElementById('register-otp-panel');if(panel)panel.remove();const form=document.querySelector('form[data-f=register]');if(form)HTMLFormElement.prototype.querySelectorAll.call(form,'label,.row,p').forEach(el=>el.hidden=false);toast('নিবন্ধন বাতিল করা হয়েছে।'); },
-  async login(f){const email=(f.email.value||'').trim().toLowerCase();if(!email)return toast('ইমেইল লিখুন');const cred=await db.loginEmail(email,f.pw.value);if(!cred.user.emailVerified){try{await db.resendEmailVerification();}catch(e){}await db.signOut();throw new Error('আপনার ইমেইল এখনো ভেরিফাই হয়নি। ইমেইলের লিংকে ক্লিক করুন; নতুন লিংকও পাঠানো হয়েছে।');}for(let i=0;i<30&&!me()&&!db.getSetupUser();i++)await new Promise(r=>setTimeout(r,200));if(db.getSetupUser()){let pending=null;try{pending=JSON.parse(localStorage.getItem('mm_pending_email_registration')||'null')}catch(_){}if(pending&&pending.email===email){await db.completeExistingAccountSetup(pending);localStorage.removeItem('mm_pending_email_registration');location.hash='home';location.reload();return;}location.hash='setup';later();return;}if(!me()){throw new Error('অ্যাকাউন্ট যাচাই হচ্ছে। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।');}location.hash='home';location.reload();},
+  async login(f){const email=(f.email.value||'').trim().toLowerCase();if(!email)return toast('ইমেইল লিখুন');let timer;let cred;try{cred=await Promise.race([db.loginEmail(email,f.pw.value),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('২৫ সেকেন্ডেও Firebase থেকে লগইনের উত্তর আসেনি। ইন্টারনেট সংযোগ পরীক্ষা করে পৃষ্ঠা রিফ্রেশ করুন। বারবার বাটনে চাপ দেবেন না।')),25000);})]);}finally{clearTimeout(timer);}if(!cred||!cred.user)throw new Error('Firebase লগইন সম্পন্ন করতে পারেনি। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।');if(!cred.user.emailVerified){try{await db.resendEmailVerification();}catch(e){}await db.signOut();throw new Error('আপনার ইমেইল এখনো ভেরিফাই হয়নি। ইমেইলের লিংকে ক্লিক করুন; নতুন লিংকও পাঠানো হয়েছে।');}for(let i=0;i<30&&!me()&&!db.getSetupUser();i++)await new Promise(r=>setTimeout(r,200));if(db.getSetupUser()){let pending=null;try{pending=JSON.parse(localStorage.getItem('mm_pending_email_registration')||'null')}catch(_){}if(pending&&pending.email===email){await db.completeExistingAccountSetup(pending);localStorage.removeItem('mm_pending_email_registration');location.hash='home';location.reload();return;}location.hash='setup';later();return;}if(!me()){throw new Error('অ্যাকাউন্ট যাচাই হচ্ছে। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।');}location.hash='home';location.reload();},
   async setupSendPhoneOtp(f){const phone=np(f.phone.value);if(!phoneOk(phone))throw new Error('বাংলাদেশি নম্বর (+8801XXXXXXXXX) অথবা Firebase পরীক্ষার নম্বর (+16505550101) দিন।');try{await db.linkPhone(phone);}catch(e){throw new Error(fbErr(e));}toast('OTP পাঠানো হয়েছে। SMS কোড লিখুন।');},
   async setupConfirmPhoneOtp(f){try{await db.confirmPhoneOtp(f.otp.value.trim());}catch(e){throw new Error(fbErr(e));}later();toast('মোবাইল নম্বর যাচাই হয়েছে। এখন মসজিদের তথ্য পূরণ করুন।');},
   async completeExistingSetup(f){const data={name:f.nm.value,title:f.title.value,phone:f.phone?.value||'',mosqueName:f.mosqueName.value,address:f.address.value};await db.completeExistingAccountSetup(data);location.hash='home';location.reload();},
@@ -472,13 +489,13 @@ const E = {
   committee_members: ['দায়িত্বশীল', [{ k: 'memberId', l: 'বিদ্যমান সদস্য/মুসল্লী থেকে নির্বাচন (ঐচ্ছিক)', t: 'select', o: [['', '— নতুন ব্যক্তি / নিজে নাম লিখুন —'], ...S.members.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'', 'bn')).map(m=>[m.id, `${m.name}${m.area ? ' — '+m.area : ''}`])] }, { k: 'name', l: 'নাম (বিদ্যমান সদস্য নির্বাচন করলে স্বয়ংক্রিয়)', req: 0 }, { k: 'post', l: 'পদবি', t: 'select', o: POSTS.map((p) => [p, p]) }, { k: 'phone', l: 'মোবাইল', t: 'tel' }, { k: 'term', l: 'দায়িত্বের মেয়াদ' }, { k: 'photo', l: 'ছবি', t: 'file' }, NOTE]],
   advisors: ['উপদেষ্টা', [{ k: 'name', l: 'উপদেষ্টার নাম', req: 1 }, { k: 'phone', l: 'মোবাইল নম্বর', t: 'tel' }, { k: 'area', l: 'ঠিকানা/মহল্লা' }, { k: 'expertise', l: 'পরামর্শের ক্ষেত্র' }, NOTE]],
   donors: ['অনুদানকারী', [{ k: 'name', l: 'অনুদানকারীর নাম', req: 1 }, { k: 'phone', l: 'মোবাইল নম্বর', t: 'tel' }, { k: 'address', l: 'ঠিকানা' }, NOTE]],
-  members: ['সদস্য', [{ k: 'memberNo', l: 'সদস্য নম্বর (খালি রাখলে স্বয়ংক্রিয়)', t: 'number' }, { k: 'name', l: 'সদস্যের নাম', req: 1 }, { k: 'memberType', l: 'সদস্যের ধরন', t: 'select', o: [['general','সাধারণ সদস্য'],['musalli','নিয়মিত মুসল্লী'],['responsible','কমিটির দায়িত্বশীল']] }, { k: 'father', l: 'পিতার নাম' }, { k: 'mother', l: 'মাতার নাম' }, { k: 'phone', l: 'মোবাইল নম্বর', t: 'tel', req: 1 }, { k: 'area', l: 'পাড়া/মহল্লা' }, { k: 'mid', l: 'বাড়ি/হোল্ডিং/সদস্য আইডি (ঐচ্ছিক)' },
+  members: ['সদস্য', [{ k: 'memberNo', l: 'সদস্য নম্বর (খালি রাখলে স্বয়ংক্রিয়)', t: 'number' }, { k: 'name', l: 'সদস্যের নাম', req: 1 }, { k: 'memberType', l: 'সদস্যের ধরন', t: 'select', o: [['general','সাধারণ সদস্য'],['musalli','নিয়মিত মুসল্লী'],['responsible','কমিটির দায়িত্বশীল']] }, { k: 'father', l: 'পিতার নাম' }, { k: 'mother', l: 'মাতার নাম' }, { k: 'phone', l: 'মোবাইল নম্বর', t: 'tel', req: 1 }, { k: 'area', l: 'পাড়া/মহল্লা' }, { k: 'address', l: 'পূর্ণ ঠিকানা' }, { k: 'mid', l: 'বাড়ি/হোল্ডিং/সদস্য আইডি (ঐচ্ছিক)' },
     { k: 'joinDate', l: 'ভর্তির তারিখ', t: 'date', req: 1 }, { k: 'monthly', l: 'নির্ধারিত মাসিক চাঁদা (৳)', t: 'number', req: 1 }, { k: 'oldDue', l: 'পুরাতন বকেয়া (অ্যাপ চালুর আগের) ৳', t: 'number' }, { k: 'oldCredit', l: 'পুরাতন জমা/পূর্ববর্তী বছরের জমা ৳', t: 'number' }, NOTE]],
   staff: ['কর্মচারী', [{ k: 'name', l: 'নাম', req: 1 }, { k: 'role', l: 'দায়িত্ব', t: 'select', o: ['ইমাম', 'মুয়াজ্জিন', 'খাদেম', 'অন্যান্য'].map((x) => [x, x]) }, { k: 'phone', l: 'মোবাইল', t: 'tel' }, { k: 'salary', l: 'নির্ধারিত মাসিক বেতন (৳)', t: 'number', req: 1 }, NOTE]],
   assets_liabilities: ['সম্পদ/দায়', [{ k: 'kind', l: 'ধরন', t: 'select', o: [['fixed', 'স্থাবর সম্পদ (জমি, ভবন, পুকুর)'], ['movable', 'অস্থাবর সম্পদ (ফ্যান, কার্পেট, সাউন্ড)'], ['liab', 'দায়-দেনা (ধার, বাকি বিল)']] }, { k: 'name', l: 'বিবরণ', req: 1 }, { k: 'value', l: 'মূল্য/পরিমাণ (৳)', t: 'number', req: 1 }, { k: 'date', l: 'তারিখ', t: 'date' }, ...REF]],
   bank_accounts: ['ব্যাংক হিসাব', [{ k: 'bank', l: 'ব্যাংকের নাম', req: 1 }, { k: 'branch', l: 'শাখা' }, { k: 'accNo', l: 'অ্যাকাউন্ট নম্বর', req: 1 }, { k: 'atype', l: 'অ্যাকাউন্টের ধরন', t: 'select', o: ['সঞ্চয়ী', 'চলতি', 'এফডিআর', 'অন্যান্য'].map((x) => [x, x]) }, { k: 'opening', l: 'প্রারম্ভিক ব্যালেন্স (৳)', t: 'number' }, NOTE]],
 };
-const txFields = (type) => [{ k: 'date', l: 'তারিখ', t: 'date', req: 1 }, { k: 'category', l: 'খাত', t: 'select', o: Object.entries(type === 'income' ? INC : EXP) }, { k: 'amount', l: 'টাকার পরিমাণ (৳)', t: 'number', req: 1 }, ...REF];
+const txFields = (type, currentCategory = '') => { const cats = type === 'income' ? INC : EXP; const options = Object.entries(cats); if (currentCategory && !cats[currentCategory]) options.push([currentCategory, currentCategory]); options.push(['__custom__', 'নিজে লিখুন']); return [{ k: 'date', l: 'তারিখ', t: 'date', req: 1 }, { k: 'category', l: 'খাত', t: 'select', o: options }, { k: 'customCategory', l: 'নিজের খাতের নাম লিখুন', t: 'text' }, { k: 'amount', l: 'টাকার পরিমাণ (৳)', t: 'number', req: 1 }, ...REF]; };
 const fld = (f, v) => {
   const val = esc(v ?? ''), r = f.req ? 'required' : '';
   const inp = f.t === 'select' ? `<select name="${f.k}">${f.o.map(([a, b]) => `<option value="${esc(a)}" ${a == v ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`
@@ -490,10 +507,37 @@ const fld = (f, v) => {
 const readFile = (file) => new Promise((ok, no) => { if (!file) return ok(''); if (file.size > 15*1024*1024) return no(new Error('ছবির মূল ফাইল ১৫ MB-এর কম হতে হবে')); if (!file.type.startsWith('image/')) return no(new Error('শুধু ছবি আপলোড করুন')); const r = new FileReader(); r.onerror=()=>no(new Error('ছবি পড়া যায়নি')); r.onload=()=>{ const im=new Image(); im.onerror=()=>no(new Error('ছবিটি খোলা যায়নি')); im.onload=()=>{ let max=1200, scale=Math.min(1,max/Math.max(im.width,im.height)), c=document.createElement('canvas'), data=''; for(let attempt=0;attempt<5;attempt++){c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext('2d').drawImage(im,0,0,c.width,c.height);data=c.toDataURL('image/jpeg',[0.72,0.62,0.52,0.45,0.4][attempt]);if(data.length<650000)break;scale*=0.78;} if(data.length>=650000)return no(new Error('ছবিটি Firestore-এ রাখার জন্য যথেষ্ট ছোট করা যায়নি। ছোট ছবি নির্বাচন করুন।'));ok(data); }; im.src=r.result; }; r.readAsDataURL(file); });
 function form(title, fields, vals, save) {
   $('#modal').innerHTML = `<div class="ov"><form class="md"><h3>${title}</h3><div class="form-grid">${fields.map((f) => fld(f, vals[f.k])).join('')}<div class="row"><button class="pri">সংরক্ষণ</button><button type="button" data-a="close">বাতিল</button></div></div></form></div>`;
+  // কমিটি ফর্মে বিদ্যমান সদস্য নির্বাচন করলে নাম ও মোবাইল স্বয়ংক্রিয়ভাবে বসবে।
+  if (fields.some((f) => f.k === 'memberId')) {
+    const memberSelect = $('#modal form select[name="memberId"]');
+    const nameInput = $('#modal form [name="name"]');
+    const phoneInput = $('#modal form [name="phone"]');
+    if (memberSelect) memberSelect.addEventListener('change', () => {
+      const chosen = S.members.find((m) => m.id === memberSelect.value);
+      if (chosen) {
+        if (nameInput) nameInput.value = chosen.name || '';
+        if (phoneInput) phoneInput.value = chosen.phone || '';
+      } else {
+        if (nameInput) nameInput.value = '';
+        if (phoneInput) phoneInput.value = '';
+      }
+    });
+  }
+  // আয়/ব্যয়ের খাতে 'নিজে লিখুন' নির্বাচন করলে কাস্টম নামের ঘর দেখাবে।
+  const categorySelect = $('#modal form select[name="category"]');
+  const customCategoryInput = $('#modal form [name="customCategory"]');
+  if (categorySelect && customCategoryInput) {
+    const wrap = customCategoryInput.closest('label');
+    const updateCustomCategory = () => { if (wrap) wrap.style.display = categorySelect.value === '__custom__' ? '' : 'none'; };
+    if (vals.category && vals.category !== '__custom__' && !(fields.find(f => f.k === 'category')?.o || []).some(([v]) => v === vals.category)) categorySelect.value = '__custom__';
+    if (categorySelect.value === '__custom__' && vals.category && vals.category !== '__custom__') customCategoryInput.value = vals.category;
+    categorySelect.addEventListener('change', updateCustomCategory);
+    updateCustomCategory();
+  }
   $('#modal form').onsubmit = async (e) => {
     e.preventDefault(); const o = { ...vals };
     try {
-      for (const f of fields) { const el = e.target.elements[f.k]; if (f.t === 'file') { if (el.files[0]) o[f.k] = await readFile(el.files[0]); } else o[f.k] = f.t === 'number' ? +el.value || 0 : el.value; }
+      for (const f of fields) { const el = e.target.elements[f.k]; if (f.t === 'file') { if (el.files[0]) o[f.k] = await readFile(el.files[0]); } else if (f.k === 'category' && el.value === '__custom__') { const custom = (e.target.elements.customCategory?.value || '').trim(); if (!custom) throw new Error('নিজের খাতের নাম লিখুন'); o.category = custom; } else if (f.k === 'customCategory') { continue; } else o[f.k] = f.t === 'number' ? +el.value || 0 : el.value; }
       await save(o); $('#modal').innerHTML = '';
     } catch (er) { toast(er.message); }
   };
@@ -506,7 +550,7 @@ const edit = (col, id, defaults = {}) => {
          { k: 'accountId', l: 'অ্যাকাউন্ট', t: 'select', o: S.bank_accounts.map((a) => [a.id, a.bank + ' - ' + a.accNo]) },
          { k: 'toId', l: 'গন্তব্য অ্যাকাউন্ট (ট্রান্সফার হলে)', t: 'select', o: S.bank_accounts.map((a) => [a.id, a.bank + ' - ' + a.accNo]) },
          { k: 'amount', l: 'টাকার পরিমাণ (৳)', t: 'number', req: 1 }, { k: 'date', l: 'তারিখ', t: 'date', req: 1 }, ...REF]
-      : txFields(it.type || 'income');
+      : txFields(it.type || 'income', it.category || '');
     return form('লেনদেন সম্পাদনা', fields, it, async (o) => {
       if (it.duesId) {
         if (o.category === 'monthly') await db.set('monthly_dues', it.duesId, { amount: o.amount, date: o.date, voucher: o.voucher || '', note: o.note || '' });
@@ -580,7 +624,7 @@ V.members = () => {
   const groups = new Map(); l.sort((a,b)=>(a.m.area||'অনির্ধারিত').localeCompare(b.m.area||'অনির্ধারিত','bn') || (Number(a.m.memberNo)||0)-(Number(b.m.memberNo)||0));
   l.forEach(x=>{const area=(x.m.area||'পাড়া উল্লেখ নেই').trim(); if(!groups.has(area))groups.set(area,[]);groups.get(area).push(x);});
   return `<h2>সদস্য তালিকা (${bn(S.members.length)} জন)</h2><div class="bar2 noprint"><input id="q" data-s="q" value="${esc(ST.q)}" placeholder="সদস্য নং / নাম / মোবাইল / পাড়া দিয়ে খুঁজুন"><select id="flt" data-s="flt">${[['all', 'সব'], ['due', 'বকেয়া'], ['adv', 'অগ্রিম'], ['ok', 'সক্রিয় (বকেয়া নেই)']].map(([a, b]) => `<option value="${a}" ${ST.flt === a ? 'selected' : ''}>${b}</option>`).join('')}</select><button class="pri" data-a="add" data-c="members">+ নতুন সদস্য</button></div>
-  ${l.length ? [...groups.entries()].map(([area,items])=>`<div class="card scroll"><h3>${esc(area)} <span class="tag">${bn(items.length)} জন</span></h3><table><tr><th>সদস্য নং</th><th>নাম</th><th>মোবাইল</th><th>মাসিক</th><th>অবস্থা</th><th></th></tr>${items.map(({m,s})=>`<tr><td>${bn(m.memberNo||S.members.indexOf(m)+1)}</td><td><b>${esc(m.name)}</b> <span class="tag">${m.memberType === 'responsible' ? 'দায়িত্বশীল' : m.memberType === 'musalli' ? 'নিয়মিত মুসল্লী' : 'সাধারণ সদস্য'}</span><br><span class="mute">পিতা: ${esc(m.father)}${m.mid ? ' · আইডি ' + esc(m.mid) : ''}</span></td><td>${bn(esc(m.phone))}</td><td>${money(m.monthly)}</td><td>${stTag(s)}</td><td><button class="sm" data-a="ledger" data-id="${m.id}">ব্যক্তিগত হিসাব</button> <button class="sm pri" data-a="memberPay" data-id="${m.id}">টাকা জমা</button> ${rowBtns('members',m.id)}</td></tr>`).join('')}</table></div>`).join('') : `<div class="card">${empty('কোনো সদস্য পাওয়া যায়নি')}</div>`}`;
+  ${l.length ? [...groups.entries()].map(([area,items])=>`<div class="card scroll"><h3>${esc(area)} <span class="tag">${bn(items.length)} জন</span></h3><table><tr><th>সদস্য নং</th><th>নাম</th><th>মোবাইল</th><th>মাসিক</th><th>অবস্থা</th><th></th></tr>${items.map(({m,s})=>`<tr><td>${bn(m.memberNo||S.members.indexOf(m)+1)}</td><td><button class="sm link-member" style="border:0;background:transparent;color:var(--brand);font-weight:800;padding:0;text-align:left;text-decoration:underline" data-a="ledger" data-id="${m.id}" title="${esc(m.name)}-এর ব্যক্তিগত হিসাব দেখুন">${esc(m.name)}</button> <span class="tag">${m.memberType === 'responsible' ? 'দায়িত্বশীল' : m.memberType === 'musalli' ? 'নিয়মিত মুসল্লী' : 'সাধারণ সদস্য'}</span><br><span class="mute">পিতা: ${esc(m.father)}${m.mid ? ' · আইডি ' + esc(m.mid) : ''}</span></td><td>${bn(esc(m.phone))}</td><td>${money(m.monthly)}</td><td>${stTag(s)}</td><td><button class="sm" data-a="ledger" data-id="${m.id}">ব্যক্তিগত হিসাব</button> ${canManage()?`<button class="sm pri" data-a="memberPay" data-id="${m.id}">টাকা জমা</button> ${rowBtns('members',m.id)}`:''}</td></tr>`).join('')}</table></div>`).join('') : `<div class="card">${empty('কোনো সদস্য পাওয়া যায়নি')}</div>`}`;
 };
 V.dues = () => {
   const q = ST.q.trim(), all = S.members.map((m) => ({ m, s: st(m) }));
@@ -623,7 +667,7 @@ V.report = () => {
 V.login = () => {
   const t=ST.lt, tabs=[['in','লগইন'],['up','নিবন্ধন'],['join','আমন্ত্রণে যোগ দিন'],['rs','পাসওয়ার্ড উদ্ধার']].map(([k,n])=>`<button class="${t===k?'pri':''}" data-a="lt" data-id="${k}">${n}</button>`).join(' ');
   const ph='<label>মোবাইল নম্বর (ঐচ্ছিক)<input name="phone" type="tel" placeholder="+8801XXXXXXXXX"></label>';
-  const body=t==='in'?`<form data-f="login"><label>ইমেইল<input name="email" type="email" required></label><label>পাসওয়ার্ড<div style="display:flex;gap:6px"><input id="login-password" name="pw" type="password" required style="flex:1"><button type="button" data-a="togglePassword" data-id="login-password">দেখুন</button></div></label><div class="row"><button class="pri">ইমেইল দিয়ে লগইন</button></div></form>`
+  const body=t==='in'?`<form data-f="login"><label>ইমেইল<input name="email" type="email" required></label><label>পাসওয়ার্ড<div style="display:flex;gap:6px"><input id="login-password" name="pw" type="password" required style="flex:1"><button type="button" data-a="togglePassword" data-id="login-password">দেখুন</button></div></label><div class="row"><button type="submit" class="pri">ইমেইল দিয়ে লগইন</button></div></form>`
   :t==='up'?`<form data-f="register"><label>নাম<input name="nm" required></label><label>পদবি<input name="title"></label>${ph}<label>ইমেইল<input name="email" type="email" required></label><label>মসজিদের নাম<input name="mosqueName" required></label><label>মসজিদের ঠিকানা<input name="mosqueAddress"></label><label>পাসওয়ার্ড (৮+ অক্ষর, অক্ষর+সংখ্যা)<div style="display:flex;gap:6px"><input id="register-password" name="pw" type="password" required style="flex:1"><button type="button" data-a="togglePassword" data-id="register-password">দেখুন</button></div></label><div class="row"><button class="pri">ইমেইল ভেরিফিকেশন লিংক পাঠান</button></div><p class="mute">ইমেইলে পাঠানো লিংকে ক্লিক করে ঠিকানা যাচাই করার পর লগইন করুন। মোবাইল নম্বর ঐচ্ছিক; পরে যুক্ত করা যাবে।</p></form>`
   :t==='join'?`<form data-f="joinMosque"><label>আপনার নাম<input name="nm" required></label><label>মোবাইল (ঐচ্ছিক)<input name="phone" type="tel" placeholder="01XXXXXXXXX"></label><label>আমন্ত্রণে দেওয়া ইমেইল<input name="email" type="email" required></label><label>আমন্ত্রণ কোড<input name="code" required></label><label>পাসওয়ার্ড (৮+ অক্ষর, অক্ষর+সংখ্যা)<input name="pw" type="password" required></label><div class="row"><button class="pri">আমন্ত্রণ গ্রহণ করে যুক্ত হোন</button></div></form>`
   :`<form data-f="reset"><label>নিবন্ধিত ইমেইল<input name="email" type="email" required></label><button class="pri">রিসেট লিংক পাঠান</button></form>`;
@@ -631,6 +675,13 @@ V.login = () => {
 };
 
 function render() {
+  if (!authReady) {
+    const root = $('#app');
+    if (root && !root.querySelector('[data-auth-loading]')) {
+      root.innerHTML = '<main><div class="card" data-auth-loading style="text-align:center;padding:34px 18px"><div style="font-size:19px;font-weight:600">অ্যাকাউন্ট যাচাই হচ্ছে…</div><p class="mute">একটু অপেক্ষা করুন</p></div></main>';
+    }
+    return;
+  }
   const f = document.activeElement, fid = f && f.id, pos = f && f.selectionStart;
   const adm = !!me(), setupPending=!!db.getSetupUser(), p = prof();
   const r = setupPending ? 'setup' : (adm ? (route === 'login' ? 'home' : route) : 'login');
@@ -680,7 +731,7 @@ const A = {
   pay: (d) => A.memberPay(d),
   donorPay: (d) => { const a=S.donors.find((x)=>x.id===d.id); if(!a)return; addTx('income',{category:'donation',party:a.name,phone:a.phone||'',note:'সদস্য নন এমন অনুদানকারী'}); },
   memberPay: (d) => { const m=S.members.find((x)=>x.id===d.id); if(!m)return; form('সদস্যের টাকা জমা: '+m.name,[{k:'kind',l:'জমার ধরন',t:'select',o:[['monthly','মাসিক চাঁদা'],['donation','এককালীন/অনুদান']]},{k:'method',l:'জমার মাধ্যম',t:'select',o:[['cash','নগদ'],['bkash','বিকাশ'],['cashbox','ক্যাশ'],['bank','ব্যাংক']]},{k:'ym',l:'মাস ও বছর (মাসিক চাঁদার জন্য)',t:'month'},{k:'amount',l:'টাকার পরিমাণ (৳)',t:'number',req:1},{k:'date',l:'জমার তারিখ',t:'date',req:1},{k:'voucher',l:'রসিদ নম্বর'},NOTE],{kind:'monthly',method:'cash',ym:iso().slice(0,7),amount:st(m).due||m.monthly,date:iso(),party:m.name},async(o)=>{if(o.kind==='monthly'){const id=await db.add('monthly_dues',{memberId:m.id,ym:o.ym,amount:o.amount,date:o.date,voucher:o.voucher,note:o.note,method:o.method});await db.add('transactions',{type:'income',category:'monthly',amount:o.amount,date:o.date,voucher:o.voucher,party:m.name,note:o.note,month:o.ym,duesId:id,memberId:m.id,contributionType:'monthly',method:o.method});}else{await db.add('transactions',{type:'income',category:'donation',amount:o.amount,date:o.date,voucher:o.voucher,party:m.name,note:o.note,memberId:m.id,contributionType:'donation',method:o.method});}toast('সদস্যের হিসাবে টাকা যুক্ত হয়েছে');});},
-  ledger: (d) => { const m=S.members.find((x)=>x.id===d.id); if(!m)return; const dues=S.monthly_dues.filter(x=>x.memberId===m.id); const tx=S.transactions.filter(t=>t.memberId===m.id || (t.duesId && dues.some(x=>x.id===t.duesId))); const legacy=dues.filter(x=>!tx.some(t=>t.duesId===x.id)).map(x=>({date:x.date,category:'monthly',amount:x.amount,month:x.ym,voucher:x.voucher,method:x.method,legacy:true})); const rows=[...tx,...legacy].sort((a,b)=>(a.date||'').localeCompare(b.date||'')); let running=0; const withTotal=rows.map(t=>{running+=(+t.amount||0);return {...t,running};}); const monthly=dues.reduce((a,x)=>a+(+x.amount||0),0)+tx.filter(t=>t.category==='monthly'&&!t.duesId).reduce((a,x)=>a+(+x.amount||0),0); const donation=tx.filter(t=>t.contributionType==='donation'||t.category==='donation').reduce((a,x)=>a+(+x.amount||0),0); const total=monthly+donation, balance=st(m); const methodName={cash:'নগদ',bkash:'বিকাশ',cashbox:'ক্যাশ',bank:'ব্যাংক'}; $('#modal').innerHTML=`<div class="ov"><div class="md"><h3>${esc(m.name)} — ব্যক্তিগত হিসাব</h3><p>সদস্য নং: ${bn(m.memberNo||'—')} · পাড়া: ${esc(m.area||'উল্লেখ নেই')}</p><div class="ledger-summary"><div class="stat"><span>মাসিক চাঁদা জমা</span><b>${money(monthly)}</b></div><div class="stat"><span>এককালীন/অনুদান</span><b>${money(donation)}</b></div><div class="stat"><span>মোট জমা</span><b>${money(total)}</b></div></div><div class="grid"><div class="stat"><span>বর্তমান বকেয়া</span><b>${money(balance.due)}</b></div><div class="stat"><span>অগ্রিম জমা</span><b>${money(balance.adv)}</b></div></div>${balance.months.length?`<p><b>বকেয়া মাস:</b> ${balance.months.join('، ')}</p>`:''}<div class="ledger-actions noprint"><button class="pri" data-a="memberPay" data-id="${m.id}">+ টাকা জমা</button><button onclick="print()">প্রিন্ট / PDF</button><button data-a="close">বন্ধ</button></div><div class="scroll"><table><tr><th>তারিখ</th><th>বিবরণ/মাধ্যম</th><th>মাস/এককালীন</th><th>রশিদ নং</th><th>টাকার পরিমাণ</th><th>মোট জমা</th></tr>${withTotal.slice().reverse().map(t=>`<tr><td>${dt(t.date)}</td><td>${t.contributionType==='donation'||t.category==='donation'?'এককালীন/অনুদান':'মাসিক চাঁদা'} · ${methodName[t.method]||'উল্লেখ নেই'}</td><td>${t.month?ml(t.month):'এককালীন'}</td><td>${bn(esc(t.voucher))}</td><td>${money(t.amount)}</td><td>${money(t.running)}</td></tr>`).join('')||'<tr><td colspan="6">এখনো কোনো জমা নেই</td></tr>'}<tr><th colspan="4">সর্বমোট জমা</th><th colspan="2">${money(total)}</th></tr></table></div></div></div>`; },
+  ledger: (d) => { const m=S.members.find((x)=>x.id===d.id); if(!m)return; const dues=S.monthly_dues.filter(x=>x.memberId===m.id); const tx=S.transactions.filter(t=>t.memberId===m.id || (t.duesId && dues.some(x=>x.id===t.duesId))); const legacy=dues.filter(x=>!tx.some(t=>t.duesId===x.id)).map(x=>({date:x.date,category:'monthly',amount:x.amount,month:x.ym,voucher:x.voucher,method:x.method,legacy:true})); const rows=[...tx,...legacy].sort((a,b)=>(a.date||'').localeCompare(b.date||'')); let running=0; const withTotal=rows.map(t=>{running+=(+t.amount||0);return {...t,running};}); const monthly=dues.reduce((a,x)=>a+(+x.amount||0),0)+tx.filter(t=>t.category==='monthly'&&!t.duesId).reduce((a,x)=>a+(+x.amount||0),0); const donation=tx.filter(t=>t.contributionType==='donation'||t.category==='donation').reduce((a,x)=>a+(+x.amount||0),0); const total=monthly+donation, balance=st(m); const methodName={cash:'নগদ',bkash:'বিকাশ',cashbox:'ক্যাশ',bank:'ব্যাংক'}; const p=prof(); const logo=logoFor(p); const address=[m.address,m.area,m.mid ? 'বাড়ি/আইডি: '+m.mid : ''].filter(Boolean).join(' · ') || 'উল্লেখ নেই'; $('#modal').innerHTML=`<div class="ov"><div class="md ledger-document"><div class="print-letterhead">${p.pad?`<img class="pad" src="${p.pad}" alt="মসজিদের প্যাড">`:`<img class="logo" src="${logo}" alt="মসজিদের লোগো"><h1>${esc(p.name)||'মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ'}</h1><p>${esc(p.address)}</p>`}<div class="rule"></div></div><div class="member-ledger-heading" style="border:1px solid #cbd9d3;padding:14px 16px;border-radius:10px;background:#fbfdfc"><h2 style="text-align:center;margin:0 0 10px">সদস্যের ব্যক্তিগত হিসাব</h2><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px"><div><b>সদস্যের নাম:</b> ${esc(m.name)}</div><div><b>সদস্য নম্বর:</b> ${bn(m.memberNo||'—')}</div><div><b>পিতার নাম:</b> ${esc(m.father||'উল্লেখ নেই')}</div><div><b>মোবাইল:</b> ${bn(esc(m.phone||'উল্লেখ নেই'))}</div><div style="grid-column:1/-1"><b>ঠিকানা:</b> ${esc(address)}</div></div></div><div class="ledger-summary"><div class="stat"><span>মাসিক চাঁদা জমা</span><b>${money(monthly)}</b></div><div class="stat"><span>এককালীন/অনুদান</span><b>${money(donation)}</b></div><div class="stat"><span>মোট জমা</span><b>${money(total)}</b></div></div><div class="grid"><div class="stat"><span>বর্তমান বকেয়া</span><b>${money(balance.due)}</b></div><div class="stat"><span>অগ্রিম জমা</span><b>${money(balance.adv)}</b></div></div>${balance.months.length?`<p><b>বকেয়া মাস:</b> ${balance.months.join('، ')}</p>`:''}<div class="ledger-actions noprint">${canManage()?`<button class="pri" data-a="memberPay" data-id="${m.id}">+ টাকা জমা</button>`:''}<button onclick="window.print()">প্রিন্ট / PDF</button><button data-a="close">বন্ধ</button></div><div class="scroll"><table><tr><th>তারিখ</th><th>বিবরণ/মাধ্যম</th><th>মাস/এককালীন</th><th>রশিদ নং</th><th>টাকার পরিমাণ</th><th>মোট জমা</th></tr>${withTotal.slice().reverse().map(t=>`<tr><td>${dt(t.date)}</td><td>${t.contributionType==='donation'||t.category==='donation'?'এককালীন/অনুদান':'মাসিক চাঁদা'} · ${methodName[t.method]||'উল্লেখ নেই'}</td><td>${t.month?ml(t.month):'এককালীন'}</td><td>${bn(esc(t.voucher))}</td><td>${money(t.amount)}</td><td>${money(t.running)}</td></tr>`).join('')||'<tr><td colspan="6">এখনো কোনো জমা নেই</td></tr>'}<tr><th colspan="4">সর্বমোট জমা</th><th colspan="2">${money(total)}</th></tr></table></div></div></div>`; },
   wa: (d) => window.open(waLink(S.members.find((x) => x.id === d.id)), '_blank'),
   dueSummary: async () => { const l = S.members.map((m) => ({ m, s: st(m) })).filter((x) => x.s.due);
     const msg = `${prof().name || 'মসজিদ'} — বকেয়া চাঁদার সারসংক্ষেপ (${dt(iso())})\n` + l.map(({ m, s }, i) => `${bn(i + 1)}. ${m.name} (${m.area || ''}) — ${money(s.due)}${s.months.length ? ' [' + s.months.join(', ') + ']' : ''}`).join('\n') + `\nমোট বকেয়া: ${money(sum(l.map((x) => x.s.due)))}`;
@@ -712,7 +763,14 @@ document.addEventListener('submit', async (e) => {
     try {
       if (me() && !canManage() && !['reset','linkPhone','confirmLink'].includes(action)) throw new Error('আপনার অ্যাকাউন্টে শুধু দেখার অনুমতি আছে।');
       if (typeof auth[action] !== 'function') throw new Error('এই ফর্মের কাজটি পাওয়া যায়নি। পৃষ্ঠা রিফ্রেশ করে আবার চেষ্টা করুন।');
-      await auth[action](f);
+      const submitButton = f.querySelector('button[type=submit],button:not([type])');
+      const originalLabel = submitButton ? submitButton.textContent : '';
+      if (submitButton) { submitButton.disabled = true; submitButton.textContent = 'অপেক্ষা করুন…'; }
+      try {
+        await auth[action](f);
+      } finally {
+        if (submitButton && f.isConnected) { submitButton.disabled = false; submitButton.textContent = originalLabel; }
+      }
     } catch (er) { toast(er && er.message ? er.message : 'অনাকাঙ্ক্ষিত সমস্যা হয়েছে। আবার চেষ্টা করুন।'); }
   }
   if (f.id === 'jf') { e.preventDefault(); if (!canManage()) return toast('আপনার অ্যাকাউন্টে শুধু দেখার অনুমতি আছে।'); const x = f.elements; await db.add('transactions', { type: 'income', category: 'jummah', date: x.d.value, amount: +x.a.value, note: x.n.value, party: 'জুমার পাত্র' }); f.reset(); toast('জুমার চাঁদা যুক্ত হয়েছে'); }
