@@ -167,6 +167,10 @@ const np = (p) => { let d = String(p).replace(/\D/g, '').replace(/^00/, ''); if 
 const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3200); };
 const lastFri = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 2) % 7)); return iso(d); };
 
+const DIV = { 'ঢাকা': 'ঢাকা,গাজীপুর,নারায়ণগঞ্জ,নরসিংদী,মানিকগঞ্জ,মুন্সীগঞ্জ,কিশোরগঞ্জ,টাঙ্গাইল,ফরিদপুর,গোপালগঞ্জ,মাদারীপুর,রাজবাড়ী,শরীয়তপুর', 'চট্টগ্রাম': 'চট্টগ্রাম,কক্সবাজার,কুমিল্লা,ফেনী,ব্রাহ্মণবাড়িয়া,চাঁদপুর,লক্ষ্মীপুর,নোয়াখালী,খাগড়াছড়ি,রাঙ্গামাটি,বান্দরবান', 'রাজশাহী': 'রাজশাহী,নাটোর,নওগাঁ,চাঁপাইনবাবগঞ্জ,পাবনা,বগুড়া,জয়পুরহাট,সিরাজগঞ্জ', 'খুলনা': 'খুলনা,বাগেরহাট,সাতক্ষীরা,যশোর,নড়াইল,মাগুরা,ঝিনাইদহ,কুষ্টিয়া,চুয়াডাঙ্গা,মেহেরপুর', 'বরিশাল': 'বরিশাল,ভোলা,পটুয়াখালী,পিরোজপুর,ঝালকাঠি,বরগুনা', 'সিলেট': 'সিলেট,মৌলভীবাজার,হবিগঞ্জ,সুনামগঞ্জ', 'রংপুর': 'রংপুর,দিনাজপুর,কুড়িগ্রাম,গাইবান্ধা,লালমনিরহাট,নীলফামারী,পঞ্চগড়,ঠাকুরগাঁও', 'ময়মনসিংহ': 'ময়মনসিংহ,জামালপুর,নেত্রকোণা,শেরপুর' };
+const DISTRICTS = Object.values(DIV).join(',').split(',');
+const divOf = (d) => Object.keys(DIV).find((k) => DIV[k].split(',').includes(d)) || '';
+
 const INC = { monthly: 'মাসিক চাঁদা', jummah: 'জুমার পাত্র চাঁদা', meeting: 'সভা/অনুষ্ঠান থেকে আয়', annual_income: 'বার্ষিক সভার আয়', donation: 'এককালীন অনুদান/দান', asset_income: 'সম্পদ থেকে আয় (ভাড়া/ইজারা/দানবাক্স)' };
 const EXP = { salary: 'বেতন/সম্মানী', annual_exp: 'বার্ষিক সভার ব্যয়', electricity: 'বিদ্যুৎ', water: 'পানি', gas: 'গ্যাস', internet: 'ইন্টারনেট', repair: 'মেরামত', cleaning: 'পরিচ্ছন্নতা', misc: 'বিবিধ ব্যয়' };
 const BK = { deposit: 'ব্যাংকে জমা', withdraw: 'ব্যাংক থেকে উত্তোলন', transfer: 'ট্রান্সফার' };
@@ -222,6 +226,9 @@ async function restoreLocalBackup(file) {
   if (payload.activeOrg) localStorage.setItem('mm_active_org', payload.activeOrg);
   alert('ব্যাকআপ পুনরুদ্ধার হয়েছে। অ্যাপ রিলোড হবে।'); location.reload();
 }
+let raf; const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
+let loadedCollections = new Set(), committeeMigrationStarted = false;
+
 const fbLayer = async () => {
   const B = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const [A,F,U] = await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js'),import(B+'firebase-auth.js')]);
@@ -406,7 +413,6 @@ const fbLayer = async () => {
   };
 };
 const db = USE_FIREBASE ? await fbLayer() : demoLayer();
-let raf; const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(render); };
 /* Google Sheets ব্যাকআপ (বাটন + স্বয়ংক্রিয়) */
 async function pushSheets(quiet) {
   if (!SHEETS_URL) return quiet || toast('firebase-config.js এ SHEETS_URL বসান');
@@ -417,7 +423,6 @@ async function pushSheets(quiet) {
 }
 let autoT, autoReady = false; setTimeout(() => autoReady = true, 8000);
 const autoBackup = () => { if (!SHEETS_AUTO || !SHEETS_URL || !autoReady || !me()) return; clearTimeout(autoT); autoT = setTimeout(() => pushSheets(true), 15000); };
-let loadedCollections = new Set(), committeeMigrationStarted = false;
 async function syncExistingCommitteeToMembers() {
   if (committeeMigrationStarted) return;
   committeeMigrationStarted = true;
@@ -739,9 +744,6 @@ V.loginAdmin = () => {
   return `<div class="card login"><h2>মসজিদ অ্যাকাউন্টে প্রবেশ</h2><div class="bar2">${tabs}</div>${body}<p class="mute">ইমেইল ভেরিফিকেশন লিংক না পেলে Spam/Junk ফোল্ডার দেখুন। লগইন করার সময় ইমেইল যাচাই না থাকলে নতুন লিংক পাঠানো হবে।</p></div>`;
 };
 
-const DIV = { 'ঢাকা': 'ঢাকা,গাজীপুর,নারায়ণগঞ্জ,নরসিংদী,মানিকগঞ্জ,মুন্সীগঞ্জ,কিশোরগঞ্জ,টাঙ্গাইল,ফরিদপুর,গোপালগঞ্জ,মাদারীপুর,রাজবাড়ী,শরীয়তপুর', 'চট্টগ্রাম': 'চট্টগ্রাম,কক্সবাজার,কুমিল্লা,ফেনী,ব্রাহ্মণবাড়িয়া,চাঁদপুর,লক্ষ্মীপুর,নোয়াখালী,খাগড়াছড়ি,রাঙ্গামাটি,বান্দরবান', 'রাজশাহী': 'রাজশাহী,নাটোর,নওগাঁ,চাঁপাইনবাবগঞ্জ,পাবনা,বগুড়া,জয়পুরহাট,সিরাজগঞ্জ', 'খুলনা': 'খুলনা,বাগেরহাট,সাতক্ষীরা,যশোর,নড়াইল,মাগুরা,ঝিনাইদহ,কুষ্টিয়া,চুয়াডাঙ্গা,মেহেরপুর', 'বরিশাল': 'বরিশাল,ভোলা,পটুয়াখালী,পিরোজপুর,ঝালকাঠি,বরগুনা', 'সিলেট': 'সিলেট,মৌলভীবাজার,হবিগঞ্জ,সুনামগঞ্জ', 'রংপুর': 'রংপুর,দিনাজপুর,কুড়িগ্রাম,গাইবান্ধা,লালমনিরহাট,নীলফামারী,পঞ্চগড়,ঠাকুরগাঁও', 'ময়মনসিংহ': 'ময়মনসিংহ,জামালপুর,নেত্রকোণা,শেরপুর' };
-const DISTRICTS = Object.values(DIV).join(',').split(',');
-const divOf = (d) => Object.keys(DIV).find((k) => DIV[k].split(',').includes(d)) || '';
 const DIRS = { list: null };
 const isDev = () => !!me() && (me().email || '').toLowerCase() === OWNER.email;
 const loadDir = () => { if (DIRS.list === null) { DIRS.list = []; db.listDirectory().then((l) => { DIRS.list = l; later(); }).catch((e) => { DIRS.err = e.message; later(); }); } };
