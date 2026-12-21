@@ -19,11 +19,11 @@
     button.dg,.dg{color:var(--bad);border-color:#efc9cb}
     button.wa{color:#087d47;border-color:#b8dfc9}
     button.sm{font-size:12px;padding:5px 8px;margin:2px}
-    .top{background:linear-gradient(120deg,#073e36,#14745f);color:#fff;padding:18px max(16px,calc((100% - 1180px)/2));display:flex;align-items:center;gap:14px;min-height:82px}
+    .top{background:linear-gradient(120deg,#073e36,#14745f);color:#fff;padding:18px max(16px,calc((100% - 1180px)/2));display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-height:82px}
     .top img{width:52px;height:52px;object-fit:cover;border-radius:50%;background:#fff}
-    .top h1{font-size:19px;line-height:1.35;margin:0;flex:1}
+    .top h1{font-size:19px;line-height:1.35;margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
     .top h1 small{font-size:12px;font-weight:400;opacity:.8}
-    .top>button{background:#ffffff18;border-color:#ffffff55;color:#fff;white-space:nowrap}
+    .top>button,.top-actions button{background:#ffffff18;border-color:#ffffff55;color:#fff;white-space:nowrap}.top-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 100%;width:100%;margin-top:3px}.top-actions a{color:inherit;text-decoration:none;display:flex;align-items:center;gap:6px;min-width:0}.top-actions a small{white-space:nowrap}
     .top>small{white-space:nowrap}
     .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;padding:12px max(12px,calc((100% - 1180px)/2));background:#fff;border-bottom:1px solid var(--line)}
     .tabs a{display:flex;align-items:center;justify-content:center;min-height:54px;text-align:center;text-decoration:none;color:#36554c;padding:10px 8px;border:1px solid var(--line);border-radius:12px;background:#fbfdfc;font-size:14px;font-weight:600;box-shadow:0 2px 8px #153c2d08}
@@ -67,7 +67,7 @@
     #toast{display:none;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:50;background:#183c32;color:#fff;padding:11px 17px;border-radius:10px;max-width:calc(100% - 28px);box-shadow:var(--shadow)}
     .noprint{}
     .notify-btn{position:relative!important;font-size:19px!important;min-width:42px}.notify-count{position:absolute;top:-6px;right:-5px;background:#e33b45;color:#fff;border-radius:20px;min-width:19px;height:19px;padding:0 5px;font-size:11px;line-height:19px;font-weight:700}.notice-item{border:1px solid var(--line);border-radius:10px;padding:12px;margin:9px 0;background:#fbfdfc}.notice-item p{margin:3px 0}
-    @media(max-width:650px){.top{padding:13px 12px;gap:9px}.top h1{font-size:16px}.top>small{display:none}.top>button{padding:7px 9px;font-size:12px}main{margin:14px auto;padding:0 10px 35px}h2{font-size:19px}.card{padding:13px}.two{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:11px}.stat b{font-size:17px}.bar2>*{max-width:100%}.tabs{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:7px}.tabs a{min-height:48px;font-size:13px}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quick-grid a{min-height:68px;font-size:13px}.orgbar select{max-width:58%;flex:1}}
+    @media(max-width:650px){.top{padding:13px 12px;gap:9px}.top h1{font-size:16px}.top>small{display:none}.top>button,.top-actions button{padding:7px 9px;font-size:12px}.top-actions{justify-content:flex-end;gap:6px}.top-actions a small{max-width:145px;overflow:hidden;text-overflow:ellipsis}main{margin:14px auto;padding:0 10px 35px}h2{font-size:19px}.card{padding:13px}.two{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:11px}.stat b{font-size:17px}.bar2>*{max-width:100%}.tabs{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:7px}.tabs a{min-height:48px;font-size:13px}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.quick-grid a{min-height:68px;font-size:13px}.orgbar select{max-width:58%;flex:1}}
     @media print{body{background:#fff}.top,.tabs,.noprint,button{display:none!important}body:has(.ledger-document) #modal{display:block!important}.ov{position:static!important;display:block!important;background:#fff!important;padding:0!important;overflow:visible!important}.md.ledger-document{width:100%!important;max-width:none!important;max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important}.print-letterhead{display:block!important;text-align:center;border-bottom:2px solid #174f42;padding:0 0 12px;margin:0 0 16px}.print-letterhead img.logo{width:62px;height:62px;object-fit:contain;display:block;margin:0 auto 5px}.print-letterhead img.pad{width:100%;max-height:145px;object-fit:contain;margin-bottom:8px}.print-letterhead h1{font-size:20px;margin:2px}.print-letterhead p{margin:0;font-size:11px}.print-letterhead .rule{border-top:1px solid #777;margin-top:8px}.member-ledger-heading{background:#fff!important;border:1px solid #777!important}.ledger-summary .stat,.stat{box-shadow:none;break-inside:avoid}table{min-width:0;font-size:10px}th,td{padding:5px}}
     html,body{max-width:100%;overflow-x:hidden;touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
     .card{overflow-x:auto;max-width:100%}.two>*{min-width:0}
@@ -337,7 +337,7 @@ const fbLayer = async () => {
     }
   });
   return {
-    auth:au, U, F, fs, activate, getPending:()=>pendingUser, listDirectory: async()=>(await F.getDocs(F.collection(fs,'directory'))).docs.map(d=>({...d.data(),id:d.id})),
+    auth:au, U, F, fs, activate, getPending:()=>pendingUser, listDirectory: async()=>(await F.getDocs(F.collection(fs,'directory'))).docs.map(d=>({...d.data(),id:d.id})).filter(x=>String(x.name||'').trim() && String(x.district||'').trim() && String(x.upazila||'').trim() && String(x.union||'').trim() && String(x.ward||'').trim()),
     registerMember: async(o)=>{ signingUp=true; let cred; try{ cred=await U.createUserWithEmailAndPassword(au,o.email,o.password); }catch(e){ signingUp=false; throw e; } try{ await U.sendEmailVerification(cred.user); await F.setDoc(F.doc(fs,'users',cred.user.uid),{name:o.name,phone:o.phone,email:o.email,role:'pending',mosqueId:o.mosqueId,createdAt:F.serverTimestamp()}); }catch(e){ try{ await U.deleteUser(cred.user); }catch(_){} try{ await U.signOut(au); }catch(_){} signingUp=false; throw e; } await U.signOut(au); signingUp=false; return true; }, waitActivation: async (uid) => { for (let i=0;i<30&&currentActUid!==uid;i++) await new Promise(r=>setTimeout(r,100)); if (currentActUid===uid && currentAct) await Promise.race([currentAct, new Promise((_,rej)=>setTimeout(()=>rej(new Error('প্রোফাইল আনতে বেশি সময় লাগছে। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।')),30000))]); }, getProfile:()=>userProfile, getSetupUser:()=>setupRequiredUser,
     completeExistingAccountSetup:async(data)=>{const user=au.currentUser;if(!user||!setupRequiredUser||user.uid!==setupRequiredUser.uid)throw new Error('প্রথমে আপনার ইমেইল অ্যাকাউন্টে লগইন করুন।');if(!user.emailVerified)throw new Error('আগে ইমেইল ভেরিফিকেশন লিংকে ক্লিক করুন, তারপর লগইন করুন।');const phone=data.phone?np(data.phone):'';const mref=F.doc(F.collection(fs,'mosques'));const mosqueName=data.mosqueName.trim(), mosqueAddress=(data.address||'').trim();await F.setDoc(mref,{name:mosqueName,address:mosqueAddress,ownerUid:user.uid,createdAt:F.serverTimestamp(),schemaVersion:1});try{await F.setDoc(F.doc(fs,'users',user.uid),{name:(data.name||'').trim(),title:(data.title||'').trim(),email:user.email||'',phone,mosqueId:mref.id,role:'owner',createdAt:F.serverTimestamp()});await F.setDoc(F.doc(fs,'mosques',mref.id,'mosque_profile','main'),{name:mosqueName,address:mosqueAddress,logo:defaultLogo(mosqueName),pad:'',about:'',accountStart:iso(),publicTxns:'yes'});await F.setDoc(F.doc(fs,'directory',mref.id),{name:mosqueName,address:mosqueAddress,division:'',district:'',upazila:'',union:'',ward:''});}catch(e){try{await F.deleteDoc(mref);}catch(_){}throw e;}setupRequiredUser=null;await activate(user);return true;},
     sub:(c,fn)=>{(watchers[c]||=[]).push(fn);if(c==='admins'&&userProfile)fn([userProfile]);else if(!USE_FIREBASE)fn([]);},
@@ -586,9 +586,69 @@ const REF = [{ k: 'voucher', l: 'ভাউচার/রসিদ নম্বর
 const POSTS = ['সভাপতি', 'সহ-সভাপতি', 'সাধারণ সম্পাদক', 'যুগ্ম সাধারণ সম্পাদক', 'অর্থ সম্পাদক', 'কোষাধ্যক্ষ', 'সদস্য'];
 const DIV = { 'ঢাকা': 'ঢাকা,গাজীপুর,নারায়ণগঞ্জ,নরসিংদী,মানিকগঞ্জ,মুন্সীগঞ্জ,কিশোরগঞ্জ,টাঙ্গাইল,ফরিদপুর,গোপালগঞ্জ,মাদারীপুর,রাজবাড়ী,শরীয়তপুর', 'চট্টগ্রাম': 'চট্টগ্রাম,কক্সবাজার,কুমিল্লা,ফেনী,ব্রাহ্মণবাড়িয়া,চাঁদপুর,লক্ষ্মীপুর,নোয়াখালী,খাগড়াছড়ি,রাঙ্গামাটি,বান্দরবান', 'রাজশাহী': 'রাজশাহী,নাটোর,নওগাঁ,চাঁপাইনবাবগঞ্জ,পাবনা,বগুড়া,জয়পুরহাট,সিরাজগঞ্জ', 'খুলনা': 'খুলনা,বাগেরহাট,সাতক্ষীরা,যশোর,নড়াইল,মাগুরা,ঝিনাইদহ,কুষ্টিয়া,চুয়াডাঙ্গা,মেহেরপুর', 'বরিশাল': 'বরিশাল,ভোলা,পটুয়াখালী,পিরোজপুর,ঝালকাঠি,বরগুনা', 'সিলেট': 'সিলেট,মৌলভীবাজার,হবিগঞ্জ,সুনামগঞ্জ', 'রংপুর': 'রংপুর,দিনাজপুর,কুড়িগ্রাম,গাইবান্ধা,লালমনিরহাট,নীলফামারী,পঞ্চগড়,ঠাকুরগাঁও', 'ময়মনসিংহ': 'ময়মনসিংহ,জামালপুর,নেত্রকোণা,শেরপুর' };
 const DISTRICTS = Object.values(DIV).join(',').split(',');
+// Bangladesh-এর বিভাগ→জেলা→উপজেলা→ইউনিয়ন তালিকা অনলাইন ডেটাসেট থেকে একবার লোড করে ক্যাশে রাখা হয়।
+let BD_GEO = [], BD_GEO_ERROR = '', BD_GEO_PROMISE = null, BD_GEO_RENDER_WAIT = false;
+const BD_GEO_CACHE = 'mosque_bd_geo_v1';
+const BD_GEO_URLS = [
+  'https://raw.githubusercontent.com/shuvopro/BD-JSON/master/bd.json',
+  'https://cdn.jsdelivr.net/gh/shuvopro/BD-JSON@master/bd.json'
+];
+function loadBangladeshGeo(){
+  if (BD_GEO.length) return Promise.resolve(BD_GEO);
+  if (BD_GEO_PROMISE) return BD_GEO_PROMISE;
+  BD_GEO_PROMISE = (async()=>{
+    try {
+      const cached = localStorage.getItem(BD_GEO_CACHE);
+      if (cached) { const parsed = JSON.parse(cached); if (Array.isArray(parsed) && parsed.length >= 8) { BD_GEO = parsed; return BD_GEO; } }
+    } catch(_) {}
+    let lastError = null;
+    for (const url of BD_GEO_URLS) {
+      try {
+        const response = await fetch(url, {cache:'force-cache'});
+        if (!response.ok) throw new Error('এলাকার তালিকা পাওয়া যায়নি ('+response.status+')');
+        const data = await response.json();
+        if (!Array.isArray(data) || data.length < 8 || !data[0]?.districts) throw new Error('এলাকার ডেটা সঠিক নয়');
+        BD_GEO = data;
+        try { localStorage.setItem(BD_GEO_CACHE, JSON.stringify(data)); } catch(_) {}
+        BD_GEO_ERROR = '';
+        return BD_GEO;
+      } catch(e) { lastError = e; }
+    }
+    throw lastError || new Error('এলাকার তালিকা লোড করা যায়নি');
+  })().catch(e=>{BD_GEO_ERROR=e.message||'এলাকার তালিকা লোড করা যায়নি'; throw e;});
+  return BD_GEO_PROMISE;
+}
+const bnName = x => x?.bn_name || x?.name || '';
+const geoDivisions = () => BD_GEO.map(x=>bnName(x)).filter(Boolean).sort((a,b)=>a.localeCompare(b,'bn'));
+const geoDivision = name => BD_GEO.find(x=>bnName(x)===name || x.name===name);
+const geoDistrict = name => { for (const d of BD_GEO) { const found=(d.districts||[]).find(x=>bnName(x)===name || x.name===name); if(found) return {item:found,division:bnName(d)}; } return null; };
+const geoDistricts = division => { const d=geoDivision(division); return (d?.districts||[]).map(bnName).filter(Boolean).sort((a,b)=>a.localeCompare(b,'bn')); };
+const geoUpazila = (district, upazila) => { const d=geoDistrict(district)?.item; return (d?.upazilas||[]).find(x=>bnName(x)===upazila || x.name===upazila); };
+const geoUpazilas = district => (geoDistrict(district)?.item?.upazilas||[]).map(bnName).filter(Boolean).sort((a,b)=>a.localeCompare(b,'bn'));
+const geoUnions = (district, upazila) => (geoUpazila(district,upazila)?.unions||[]).map(bnName).filter(Boolean).sort((a,b)=>a.localeCompare(b,'bn'));
+const geoWards = () => Array.from({length:9},(_,i)=>String(i+1));
+const geoInferDivision = district => geoDistrict(district)?.division || (Object.keys(DIV).find(k=>(DIV[k]||'').split(',').includes(district))||'');
+const geoOpts = (items, selected, placeholder) => `<option value="">${placeholder}</option>${items.map(v=>`<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(v)}</option>`).join('')}`;
+function geoFieldsHtml(values={}) {
+  const v={...values}; if(!v.division && v.district) v.division=geoInferDivision(v.district);
+  const divisions=BD_GEO.length?geoDivisions():Object.keys(DIV);
+  const districts=v.division?(BD_GEO.length?geoDistricts(v.division):(DIV[v.division]||'').split(',').filter(Boolean)):[];
+  const upazilas=v.district?geoUpazilas(v.district):[];
+  const unions=v.district&&v.upazila?geoUnions(v.district,v.upazila):[];
+  const wards=geoWards();
+  return `<div class="geo-fields" style="display:contents">
+    <label>বিভাগ<select name="division" data-geo="division" required>${geoOpts(divisions,v.division,'— বিভাগ নির্বাচন করুন —')}</select></label>
+    <label>জেলা<select name="district" data-geo="district" required ${v.division?'':'disabled'}>${geoOpts(districts,v.district,'— জেলা নির্বাচন করুন —')}</select></label>
+    <label>উপজেলা<select name="upazila" data-geo="upazila" required ${v.district?'':'disabled'}>${geoOpts(upazilas,v.upazila,'— উপজেলা নির্বাচন করুন —')}</select></label>
+    <label>ইউনিয়ন<select name="union" data-geo="union" required ${v.upazila?'':'disabled'}>${geoOpts(unions,v.union,'— ইউনিয়ন নির্বাচন করুন —')}</select></label>
+    <label>ওয়ার্ড<select name="ward" data-geo="ward" required ${v.union?'':'disabled'}>${geoOpts(wards,v.ward,'— ওয়ার্ড নির্বাচন করুন —')}</select></label>
+    ${BD_GEO_ERROR?`<p class="mute" style="grid-column:1/-1">এলাকার তালিকা লোড হয়নি: ${esc(BD_GEO_ERROR)}। ইন্টারনেট চালু রেখে আবার চেষ্টা করুন।</p>`:''}
+  </div>`;
+}
+
 
 const E = {
-  mosque_profile: ['মসজিদের তথ্য', [{ k: 'name', l: 'মসজিদের নাম', req: 1 }, { k: 'address', l: 'পূর্ণ ঠিকানা' }, { k: 'district', l: 'জেলা (মুসল্লিরা এখান থেকে মসজিদ খুঁজবে)', t: 'select', o: [['', '— নির্বাচন করুন —'], ...DISTRICTS.map((d) => [d, d])] }, { k: 'upazila', l: 'উপজেলা/থানা' }, { k: 'union', l: 'ইউনিয়ন/পৌরসভা' }, { k: 'ward', l: 'ওয়ার্ড নং' }, { k: 'founded', l: 'প্রতিষ্ঠাকাল (সন)' }, { k: 'logo', l: 'মসজিদের লোগো (ঐচ্ছিক)', t: 'file' }, { k: 'pad', l: 'মসজিদের প্যাড/লেটারহেড ছবি (ঐচ্ছিক)', t: 'file' }, { k: 'about', l: 'সংক্ষিপ্ত বিবরণ', t: 'textarea' },
+  mosque_profile: ['মসজিদের তথ্য', [{ k: 'name', l: 'মসজিদের নাম', req: 1 }, { k: 'address', l: 'পূর্ণ ঠিকানা' }, { k: 'division', l: 'বিভাগ', req: 1, t: 'geo' }, { k: 'district', l: 'জেলা', req: 1, t: 'geo' }, { k: 'upazila', l: 'উপজেলা', req: 1, t: 'geo' }, { k: 'union', l: 'ইউনিয়ন', req: 1, t: 'geo' }, { k: 'ward', l: 'ওয়ার্ড নং', req: 1, t: 'geo' }, { k: 'founded', l: 'প্রতিষ্ঠাকাল (সন)' }, { k: 'logo', l: 'মসজিদের লোগো (ঐচ্ছিক)', t: 'file' }, { k: 'pad', l: 'মসজিদের প্যাড/লেটারহেড ছবি (ঐচ্ছিক)', t: 'file' }, { k: 'about', l: 'সংক্ষিপ্ত বিবরণ', t: 'textarea' },
     { k: 'accountStart', l: 'অ্যাপে হিসাব শুরুর তারিখ (এর আগের মাসের বকেয়া ধরা হবে না)', t: 'date' }, { k: 'publicTxns', l: 'মুসল্লিরা লেনদেনের তালিকা দেখবেন?', t: 'select', o: [['yes', 'হ্যাঁ'], ['no', 'না, শুধু সারসংক্ষেপ']] }, NOTE]],
   committee_members: ['দায়িত্বশীল', [{ k: 'memberId', l: 'বিদ্যমান সদস্য/মুসল্লী থেকে নির্বাচন (ঐচ্ছিক)', t: 'select', o: [['', '— নতুন ব্যক্তি / নিজে নাম লিখুন —'], ...S.members.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'', 'bn')).map(m=>[m.id, `${m.name}${m.area ? ' — '+m.area : ''}`])] }, { k: 'name', l: 'নাম (বিদ্যমান সদস্য নির্বাচন করলে স্বয়ংক্রিয়)', req: 0 }, { k: 'post', l: 'পদবি', t: 'select', o: POSTS.map((p) => [p, p]) }, { k: 'phone', l: 'মোবাইল', t: 'tel' }, { k: 'term', l: 'দায়িত্বের মেয়াদ' }, { k: 'photo', l: 'ছবি', t: 'file' }, NOTE]],
   advisors: ['উপদেষ্টা', [{ k: 'name', l: 'উপদেষ্টার নাম', req: 1 }, { k: 'phone', l: 'মোবাইল নম্বর', t: 'tel' }, { k: 'area', l: 'ঠিকানা/মহল্লা' }, { k: 'expertise', l: 'পরামর্শের ক্ষেত্র' }, NOTE]],
@@ -610,7 +670,14 @@ const fld = (f, v) => {
 };
 const readFile = (file) => new Promise((ok, no) => { if (!file) return ok(''); if (file.size > 15*1024*1024) return no(new Error('ছবির মূল ফাইল ১৫ MB-এর কম হতে হবে')); if (!file.type.startsWith('image/')) return no(new Error('শুধু ছবি আপলোড করুন')); const r = new FileReader(); r.onerror=()=>no(new Error('ছবি পড়া যায়নি')); r.onload=()=>{ const im=new Image(); im.onerror=()=>no(new Error('ছবিটি খোলা যায়নি')); im.onload=()=>{ let max=1200, scale=Math.min(1,max/Math.max(im.width,im.height)), c=document.createElement('canvas'), data=''; for(let attempt=0;attempt<5;attempt++){c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext('2d').drawImage(im,0,0,c.width,c.height);data=c.toDataURL('image/jpeg',[0.72,0.62,0.52,0.45,0.4][attempt]);if(data.length<650000)break;scale*=0.78;} if(data.length>=650000)return no(new Error('ছবিটি Firestore-এ রাখার জন্য যথেষ্ট ছোট করা যায়নি। ছোট ছবি নির্বাচন করুন।'));ok(data); }; im.src=r.result; }; r.readAsDataURL(file); });
 function form(title, fields, vals, save) {
-  $('#modal').innerHTML = `<div class="ov"><form class="md"><h3>${title}</h3><div class="form-grid">${fields.map((f) => fld(f, vals[f.k])).join('')}<div class="row"><button class="pri">সংরক্ষণ</button><button type="button" data-a="close">বাতিল</button></div></div></form></div>`;
+  const hasGeoFields = fields.some(f => f.k === 'division');
+  const renderFields = () => fields.map((f) => f.k === 'division' ? geoFieldsHtml(vals) : (['district','upazila','union','ward'].includes(f.k) && hasGeoFields ? '' : fld(f, vals[f.k]))).join('');
+  $('#modal').innerHTML = `<div class="ov"><form class="md"><h3>${title}</h3><div class="form-grid">${renderFields()}<div class="row"><button class="pri">সংরক্ষণ</button><button type="button" data-a="close">বাতিল</button></div></div></form></div>`;
+  if (hasGeoFields) {
+    const refreshGeo = () => { const host=$('#modal .geo-fields'); if(host) host.outerHTML=geoFieldsHtml(vals); };
+    $('#modal').addEventListener('change', e=>{ const key=e.target.dataset.geo; if(!key)return; vals[key]=e.target.value; if(key==='division'){vals.district='';vals.upazila='';vals.union='';vals.ward='';} if(key==='district'){vals.upazila='';vals.union='';vals.ward='';} if(key==='upazila'){vals.union='';vals.ward='';} if(key==='union') vals.ward=''; refreshGeo(); });
+    loadBangladeshGeo().then(()=>refreshGeo()).catch(()=>refreshGeo());
+  }
   // কমিটি ফর্মে বিদ্যমান সদস্য নির্বাচন করলে নাম ও মোবাইল স্বয়ংক্রিয়ভাবে বসবে।
   if (fields.some((f) => f.k === 'memberId')) {
     const memberSelect = $('#modal form select[name="memberId"]');
@@ -796,17 +863,15 @@ const memberPanel = () => {
 const memberTab = () => {
   if (ST.mm) return memberPanel();
   loadDir();
+  if (!BD_GEO.length && !BD_GEO_RENDER_WAIT) { BD_GEO_RENDER_WAIT=true; loadBangladeshGeo().then(()=>{BD_GEO_RENDER_WAIT=false;later();}).catch(()=>{BD_GEO_RENDER_WAIT=false;later();}); }
   const all = DIRS.list || [], dv = ST.mdv || '', dd = ST.md || '', up = ST.mu || '', un = ST.mun || '', wd = ST.mw || '', q = (ST.mq || '').trim();
-  const districts = (dv ? (DIV[dv] || '').split(',') : DISTRICTS).filter(Boolean);
-  const byDiv = all.filter(x => !dv || (x.division || divOf(x.district)) === dv);
-  const upazilas = [...new Set(byDiv.filter(x => !dd || x.district === dd).map(x => x.upazila).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bn'));
-  const byDistrict = byDiv.filter(x => !dd || x.district === dd);
-  const unions = [...new Set(byDistrict.filter(x => !up || x.upazila === up).map(x => x.union).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bn'));
-  const byUpazila = byDistrict.filter(x => !up || x.upazila === up);
-  const wards = [...new Set(byUpazila.filter(x => !un || x.union === un).map(x => String(x.ward || '')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bn',{numeric:true}));
-  const l = all.filter(x => (!dv || (x.division || divOf(x.district)) === dv) && (!dd || x.district === dd) && (!up || x.upazila === up) && (!un || x.union === un) && (!wd || String(x.ward||'') === wd) && (!q || [x.name,x.address,x.upazila,x.union,x.ward].join(' ').includes(q)));
-  const opts = (items, selected, placeholder) => `<option value="">${placeholder}</option>${items.map(v=>`<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(v)}</option>`).join('')}`;
-  return `<div class="grid"><label>বিভাগ<select data-s="mdv">${opts(Object.keys(DIV),dv,'সব বিভাগ')}</select></label><label>জেলা<select data-s="md" ${dv?'':'disabled'}>${opts(districts,dd,'সব জেলা')}</select></label><label>উপজেলা<select data-s="mu" ${dd?'':'disabled'}>${opts(upazilas,up,'সব উপজেলা')}</select></label><label>ইউনিয়ন/পৌরসভা<select data-s="mun" ${up?'':'disabled'}>${opts(unions,un,'সব ইউনিয়ন/পৌরসভা')}</select></label><label>ওয়ার্ড<select data-s="mw" ${un?'':'disabled'}>${opts(wards,wd,'সব ওয়ার্ড')}</select></label></div><label>মসজিদের নাম/ঠিকানা দিয়ে খুঁজুন<input data-s="mq" value="${esc(ST.mq || '')}" placeholder="মসজিদের নাম বা ঠিকানা"></label>${DIRS.err ? `<p class="mute">তালিকা আনা যায়নি: ${esc(DIRS.err)}</p>` : ''}${l.map((x) => `<button class="sm" style="display:block;width:100%;text-align:left;margin:6px 0" data-a="pickMosque" data-id="${x.id}"><b>${esc(x.name)}</b><br><span class="mute">${esc([x.division||divOf(x.district),x.district,x.upazila,x.union,x.ward?'ওয়ার্ড '+x.ward:''].filter(Boolean).join(' › ')||x.address||'')}</span></button>`).join('') || '<p class="mute">এই এলাকায় কোনো নিবন্ধিত মসজিদ পাওয়া যায়নি।</p>'}`;
+  const divisions = BD_GEO.length ? geoDivisions() : Object.keys(DIV);
+  const districts = dv ? (BD_GEO.length ? geoDistricts(dv) : (DIV[dv]||'').split(',').filter(Boolean)) : (BD_GEO.length ? [...new Set(BD_GEO.flatMap(d=>(d.districts||[]).map(bnName)))].sort((a,b)=>a.localeCompare(b,'bn')) : DISTRICTS);
+  const upazilas = dd ? geoUpazilas(dd) : [];
+  const unions = dd && up ? geoUnions(dd,up) : [];
+  const wards = un ? geoWards() : [];
+  const l = all.filter(x => (!dv || (x.division || geoInferDivision(x.district) || divOf(x.district)) === dv) && (!dd || x.district === dd) && (!up || x.upazila === up) && (!un || x.union === un) && (!wd || String(x.ward||'') === wd) && (!q || [x.name,x.address,x.upazila,x.union,x.ward].join(' ').includes(q)));
+  return `<div class="grid"><label>বিভাগ<select data-s="mdv">${geoOpts(divisions,dv,'সব বিভাগ')}</select></label><label>জেলা<select data-s="md" ${dv?'':'disabled'}>${geoOpts(districts,dd,'সব জেলা')}</select></label><label>উপজেলা<select data-s="mu" ${dd?'':'disabled'}>${geoOpts(upazilas,up,'সব উপজেলা')}</select></label><label>ইউনিয়ন<select data-s="mun" ${up?'':'disabled'}>${geoOpts(unions,un,'সব ইউনিয়ন')}</select></label><label>ওয়ার্ড<select data-s="mw" ${un?'':'disabled'}>${geoOpts(wards,wd,'সব ওয়ার্ড')}</select></label></div><label>মসজিদের নাম/ঠিকানা দিয়ে খুঁজুন<input data-s="mq" value="${esc(ST.mq || '')}" placeholder="মসজিদের নাম বা ঠিকানা"></label>${BD_GEO_ERROR?`<p class="mute">এলাকার তালিকা লোড হয়নি: ${esc(BD_GEO_ERROR)}। ইন্টারনেট চালু রেখে পৃষ্ঠা রিফ্রেশ করুন।</p>`:''}${DIRS.err ? `<p class="mute">তালিকা আনা যায়নি: ${esc(DIRS.err)}</p>` : ''}${l.map((x) => `<button class="sm" style="display:block;width:100%;text-align:left;margin:6px 0" data-a="pickMosque" data-id="${x.id}"><b>${esc(x.name)}</b><br><span class="mute">${esc([x.division||geoInferDivision(x.district)||divOf(x.district),x.district,x.upazila,x.union,x.ward?'ওয়ার্ড '+x.ward:''].filter(Boolean).join(' › ')||x.address||'')}</span></button>`).join('') || '<p class="mute">এই এলাকায় কোনো নিবন্ধিত মসজিদ পাওয়া যায়নি।</p>'}`;
 };
 V.pending = () => `<div class="card login"><h2>অনুমোদনের অপেক্ষায়</h2><p>আপনার অ্যাকাউন্ট তৈরি হয়েছে। মসজিদের অ্যাডমিন অনুমোদন দিলে আপনি হিসাব, সদস্য তালিকা ও অনুদান দেখতে পারবেন।</p><button data-a="logout">লগআউট</button></div>`;
 V.devpanel = () => { if (!isDev()) return empty('এই পাতা শুধু ডেভেলপারের জন্য।'); loadDir(); const q = (ST.mq || '').trim(), l = (DIRS.list || []).filter((x) => !q || [x.name, x.address, x.district, x.upazila].join(' ').includes(q)); return `<h2>ডেভেলপার প্যানেল</h2><div class="card"><p>নিবন্ধিত মসজিদ: <b>${bn(String((DIRS.list || []).length))}</b> টি</p><label>খুঁজুন<input data-s="mq" value="${esc(ST.mq || '')}"></label></div><div class="card scroll"><table><tr><th>মসজিদ</th><th>জেলা</th><th>উপজেলা/ইউনিয়ন</th><th>ঠিকানা</th></tr>${l.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.district || '')}</td><td>${esc([x.upazila, x.union].filter(Boolean).join(', '))}</td><td>${esc(x.address || '')}</td></tr>`).join('')}</table></div><p class="mute">নিরাপত্তার জন্য এখানে শুধু প্রকাশ্য মসজিদ-তালিকা আছে; মসজিদের হিসাব বা সদস্যের তথ্য নেই।</p>`; };
@@ -831,7 +896,7 @@ function render() {
   const r = setupPending ? 'setup' : pend ? 'pending' : (adm ? (route === 'login' ? 'home' : route) : 'login');
   const view = setupPending ? V.setup : pend ? V.pending : (adm ? (V[r] || V.home) : V.login);
   const nav = adm ? (isDev() ? NAV_A.concat([['devpanel', 'ডেভেলপার প্যানেল']]) : NAV_A) : [];
-  $('#app').innerHTML = `<header class="top"><img src="${logoFor(p)}" alt="মসজিদের লোগো"><h1>${esc(p.name) || 'মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ'}<br><small>${esc(p.address)}</small></h1>${adm ? `${canManage()?`<button class="noprint notify-btn" data-a="notifications" aria-label="নোটিফিকেশন">🔔<span class="notify-count">${bn(String(S.admins.filter(x=>x.role==='pending').length))}</span></button>`:''}<a href="#adminProfile" style="color:inherit;text-decoration:none;display:flex;align-items:center;gap:6px">${avatar(me(), 26)}<small>${esc(me().name)}</small></a><button class="noprint" data-a="menu" aria-label="আরও">⋮</button>` : ''}</header><nav class="tabs">${nav.map(([k, n]) => `<a href="#${k}" class="${k === r ? 'on' : ''}">${n}</a>`).join('')}</nav><main class="${p.pad?'has-pad':''}">${p.pad?`<img class="pad-bg" src="${p.pad}" alt="">`:''}<table class="pf"><thead><tr><td><div class="pf-sp"></div></td></tr></thead><tfoot><tr><td><div class="pf-sp f"></div></td></tr></tfoot><tbody><tr><td><div class="print-letterhead">${p.pad?'':`<img class="logo" src="${logoFor(p)}" alt="লোগো"><h1>${esc(p.name)||'মসজিদের নাম'}</h1><p>${esc(p.address)}</p><p>${p.founded?'প্রতিষ্ঠাকাল: '+bn(esc(p.founded))+' · ':''}মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ</p>`}<div class="rule"></div></div>${view()}${signRow()}</td></tr></tbody></table></main>`;
+  $('#app').innerHTML = `<header class="top"><img src="${logoFor(p)}" alt="মসজিদের লোগো"><h1>${esc(p.name) || 'মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ'}<br><small>${esc(p.address)}</small></h1>${adm ? `<div class="top-actions">${canManage()?`<button class="noprint notify-btn" data-a="notifications" aria-label="নোটিফিকেশন">🔔<span class="notify-count">${bn(String(S.admins.filter(x=>x.role==='pending').length))}</span></button>`:''}<a class="noprint" href="#adminProfile">${avatar(me(), 26)}<small>${esc(me().name)}</small></a><button class="noprint" data-a="menu" aria-label="আরও">⋮</button></div>` : ''}</header><nav class="tabs">${nav.map(([k, n]) => `<a href="#${k}" class="${k === r ? 'on' : ''}">${n}</a>`).join('')}</nav><main class="${p.pad?'has-pad':''}">${p.pad?`<img class="pad-bg" src="${p.pad}" alt="">`:''}<table class="pf"><thead><tr><td><div class="pf-sp"></div></td></tr></thead><tfoot><tr><td><div class="pf-sp f"></div></td></tr></tfoot><tbody><tr><td><div class="print-letterhead">${p.pad?'':`<img class="logo" src="${logoFor(p)}" alt="লোগো"><h1>${esc(p.name)||'মসজিদের নাম'}</h1><p>${esc(p.address)}</p><p>${p.founded?'প্রতিষ্ঠাকাল: '+bn(esc(p.founded))+' · ':''}মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ</p>`}<div class="rule"></div></div>${view()}${signRow()}</td></tr></tbody></table></main>`;
   if (fid) { const e = document.getElementById(fid); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch {} } }
 }
 
@@ -963,6 +1028,7 @@ async function seed() {
   const bk = await db.add('bank_accounts', { bank: 'ইসলামী ব্যাংক', branch: 'সদর', accNo: '2050123456', atype: 'সঞ্চয়ী', opening: 20000 });
   await db.add('transactions', { type: 'bank', kind: 'deposit', accountId: bk, amount: 5000, date: d(M, 4) });
 }
+loadBangladeshGeo().catch(()=>{});
 await seed();
 render();
 
