@@ -258,6 +258,7 @@ const fbLayer = async () => {
   };
   const tenantCol=(c)=>F.collection(fs,'mosques',mosqueId,c);
   const notify=(c,a)=>(watchers[c]||[]).forEach(fn=>fn(a));
+  let loadedCollections = new Set();
   const activate=async(user)=>{
     Object.values(stops).forEach(x=>x()); Object.keys(stops).forEach(k=>delete stops[k]);
     Object.keys(S).forEach(k=>S[k]=[]); loadedCollections.clear(); mosqueId=null; userProfile=null; pendingUser=null;
@@ -273,8 +274,42 @@ const fbLayer = async () => {
     if(profDoc.data().role==='pending'){ pendingUser=profDoc.data(); sessionStorage.removeItem('mm_s'); later(); return; }
     userProfile={...profDoc.data(),id:profDoc.id}; mosqueId=userProfile.mosqueId; activeOrg=mosqueId; sessionStorage.setItem('mm_s',profDoc.id);
     if(!mosqueId) throw new Error('ব্যবহারকারীর মসজিদ সংযুক্ত নেই।');
+    // অ্যাডমিন ও মুসল্লী—উভয়ের লগইনের সময় মসজিদের মূল প্রোফাইল সরাসরি আনুন।
+    // শুধু onSnapshot-এর প্রথম আপডেটের ওপর নির্ভর করলে কিছু WebView-তে হেডার/তথ্য ফাঁকা থাকতে পারে।
+    try {
+      const [rootDoc, profileDoc] = await Promise.all([
+        F.getDoc(F.doc(fs,'mosques',mosqueId)),
+        F.getDoc(F.doc(fs,'mosques',mosqueId,'mosque_profile','main'))
+      ]);
+      const rootData = rootDoc.exists() ? rootDoc.data() : {};
+      const profileData = profileDoc.exists() ? profileDoc.data() : {};
+      if (profileDoc.exists()) {
+        S.mosque_profile = [{...profileData,id:'main'}];
+      } else if (rootDoc.exists()) {
+        S.mosque_profile = [{...rootData,id:'main'}];
+      }
+      loadedCollections.add('mosque_profile');
+    } catch(e) {
+      console.warn('লগইনের সময় মসজিদের প্রোফাইল আনা যায়নি:',e);
+      toast('মসজিদের তথ্য লোড হয়নি: '+(e.code||e.message||e));
+    }
     S.admins=[userProfile];
-    if(userProfile.role==='owner'){ F.getDoc(F.doc(fs,'mosques',mosqueId)).then((m)=>{ if(m.exists()) return F.setDoc(F.doc(fs,'directory',mosqueId),{name:m.data().name||'',address:m.data().address||''},{merge:true}); }).catch(console.warn); }
+    if(userProfile.role==='owner'){
+      (async()=>{
+        const root=await F.getDoc(F.doc(fs,'mosques',mosqueId));
+        const profile=await F.getDoc(F.doc(fs,'mosques',mosqueId,'mosque_profile','main'));
+        const base=root.exists()?root.data():{};
+        const detail=profile.exists()?profile.data():{};
+        const district=detail.district||base.district||'';
+        const division=detail.division||base.division||(district?(Object.keys(DIV).find(k=>DIV[k].split(',').includes(district))||''):'');
+        await F.setDoc(F.doc(fs,'directory',mosqueId),{
+          name:detail.name||base.name||'', address:detail.address||base.address||'',
+          division, district, upazila:detail.upazila||base.upazila||'',
+          union:detail.union||base.union||'', ward:detail.ward||base.ward||'',
+          founded:detail.founded||'', about:detail.about||'', logo:detail.logo||''
+        },{merge:true});
+      })().catch(e=>{console.warn('মসজিদের প্রকাশ্য তথ্য আপডেট হয়নি:',e);toast('মসজিদের তালিকায় তথ্য প্রকাশ করা যায়নি: '+(e.message||e));});
+    }
     if(['owner','admin'].includes(userProfile.role)){
       try {
         const q=F.query(F.collection(fs,'users'),F.where('mosqueId','==',mosqueId));
@@ -304,10 +339,10 @@ const fbLayer = async () => {
   return {
     auth:au, U, F, fs, activate, getPending:()=>pendingUser, listDirectory: async()=>(await F.getDocs(F.collection(fs,'directory'))).docs.map(d=>({...d.data(),id:d.id})),
     registerMember: async(o)=>{ signingUp=true; let cred; try{ cred=await U.createUserWithEmailAndPassword(au,o.email,o.password); }catch(e){ signingUp=false; throw e; } try{ await U.sendEmailVerification(cred.user); await F.setDoc(F.doc(fs,'users',cred.user.uid),{name:o.name,phone:o.phone,email:o.email,role:'pending',mosqueId:o.mosqueId,createdAt:F.serverTimestamp()}); }catch(e){ try{ await U.deleteUser(cred.user); }catch(_){} try{ await U.signOut(au); }catch(_){} signingUp=false; throw e; } await U.signOut(au); signingUp=false; return true; }, waitActivation: async (uid) => { for (let i=0;i<30&&currentActUid!==uid;i++) await new Promise(r=>setTimeout(r,100)); if (currentActUid===uid && currentAct) await Promise.race([currentAct, new Promise((_,rej)=>setTimeout(()=>rej(new Error('প্রোফাইল আনতে বেশি সময় লাগছে। ইন্টারনেট পরীক্ষা করে আবার চেষ্টা করুন।')),30000))]); }, getProfile:()=>userProfile, getSetupUser:()=>setupRequiredUser,
-    completeExistingAccountSetup:async(data)=>{const user=au.currentUser;if(!user||!setupRequiredUser||user.uid!==setupRequiredUser.uid)throw new Error('প্রথমে আপনার ইমেইল অ্যাকাউন্টে লগইন করুন।');if(!user.emailVerified)throw new Error('আগে ইমেইল ভেরিফিকেশন লিংকে ক্লিক করুন, তারপর লগইন করুন।');const phone=data.phone?np(data.phone):'';const mref=F.doc(F.collection(fs,'mosques'));await F.setDoc(mref,{name:data.mosqueName.trim(),address:(data.address||'').trim(),ownerUid:user.uid,createdAt:F.serverTimestamp(),schemaVersion:1});try{await F.setDoc(F.doc(fs,'users',user.uid),{name:(data.name||'').trim(),title:(data.title||'').trim(),email:user.email||'',phone,mosqueId:mref.id,role:'owner',createdAt:F.serverTimestamp()});await F.setDoc(F.doc(fs,'mosques',mref.id,'mosque_profile','main'),{name:data.mosqueName.trim(),address:(data.address||'').trim(),logo:defaultLogo(data.mosqueName),pad:'',about:'',accountStart:iso(),publicTxns:'yes'});}catch(e){try{await F.deleteDoc(mref);}catch(_){}throw e;}setupRequiredUser=null;await activate(user);return true;},
+    completeExistingAccountSetup:async(data)=>{const user=au.currentUser;if(!user||!setupRequiredUser||user.uid!==setupRequiredUser.uid)throw new Error('প্রথমে আপনার ইমেইল অ্যাকাউন্টে লগইন করুন।');if(!user.emailVerified)throw new Error('আগে ইমেইল ভেরিফিকেশন লিংকে ক্লিক করুন, তারপর লগইন করুন।');const phone=data.phone?np(data.phone):'';const mref=F.doc(F.collection(fs,'mosques'));const mosqueName=data.mosqueName.trim(), mosqueAddress=(data.address||'').trim();await F.setDoc(mref,{name:mosqueName,address:mosqueAddress,ownerUid:user.uid,createdAt:F.serverTimestamp(),schemaVersion:1});try{await F.setDoc(F.doc(fs,'users',user.uid),{name:(data.name||'').trim(),title:(data.title||'').trim(),email:user.email||'',phone,mosqueId:mref.id,role:'owner',createdAt:F.serverTimestamp()});await F.setDoc(F.doc(fs,'mosques',mref.id,'mosque_profile','main'),{name:mosqueName,address:mosqueAddress,logo:defaultLogo(mosqueName),pad:'',about:'',accountStart:iso(),publicTxns:'yes'});await F.setDoc(F.doc(fs,'directory',mref.id),{name:mosqueName,address:mosqueAddress,division:'',district:'',upazila:'',union:'',ward:''});}catch(e){try{await F.deleteDoc(mref);}catch(_){}throw e;}setupRequiredUser=null;await activate(user);return true;},
     sub:(c,fn)=>{(watchers[c]||=[]).push(fn);if(c==='admins'&&userProfile)fn([userProfile]);else if(!USE_FIREBASE)fn([]);},
     add:async(c,o)=>{if(!mosqueId)throw new Error('প্রথমে লগইন করুন');const clean={...o};delete clean.id;const ref=await F.addDoc(tenantCol(c),clean);return ref.id;},
-    set:async(c,id,o)=>{if(!mosqueId)throw new Error('প্রথমে লগইন করুন');const clean={...o};delete clean.id;if(c==='admins')await F.setDoc(F.doc(fs,'users',id),clean,{merge:true});else await F.setDoc(F.doc(fs,'mosques',mosqueId,c,id),clean,{merge:true}); if(c==='mosque_profile'&&userProfile&&userProfile.role==='owner'){ await F.setDoc(F.doc(fs,'directory',mosqueId),{name:clean.name||'',address:clean.address||'',district:clean.district||'',division:clean.district?(Object.keys(DIV).find(k=>DIV[k].split(',').includes(clean.district))||''):'',upazila:clean.upazila||'',union:clean.union||'',ward:clean.ward||''},{merge:true}).catch(console.warn); }},
+    set:async(c,id,o)=>{if(!mosqueId)throw new Error('প্রথমে লগইন করুন');const clean={...o};delete clean.id;if(c==='admins')await F.setDoc(F.doc(fs,'users',id),clean,{merge:true});else await F.setDoc(F.doc(fs,'mosques',mosqueId,c,id),clean,{merge:true}); if(c==='mosque_profile'&&userProfile&&userProfile.role==='owner'){ const district=clean.district||''; const division=clean.division||(district?(Object.keys(DIV).find(k=>DIV[k].split(',').includes(district))||''):''); await F.setDoc(F.doc(fs,'directory',mosqueId),{name:clean.name||'',address:clean.address||'',division,district,upazila:clean.upazila||'',union:clean.union||'',ward:clean.ward||'',founded:clean.founded||'',about:clean.about||'',logo:clean.logo||''},{merge:true}); }},
     del:async(c,id)=>{if(!mosqueId)throw new Error('প্রথমে লগইন করুন');if(c==='admins'){await F.deleteDoc(F.doc(fs,'users',id));return;}await F.deleteDoc(F.doc(fs,'mosques',mosqueId,c,id));},
     createInvite:async(email,role)=>{
       if(!userProfile || userProfile.role!=='owner') throw new Error('শুধু মসজিদের মালিক আমন্ত্রণ তৈরি করতে পারবেন।');
@@ -377,6 +412,7 @@ const fbLayer = async () => {
         await F.setDoc(mref,{name:data.mosqueName,address:data.address||'',ownerUid:uid,createdAt:F.serverTimestamp(),schemaVersion:1});
         await F.setDoc(F.doc(fs,'users',uid),{name:data.name||'',title:data.title||'',email:data.email,phone:data.phone,mosqueId:mref.id,role:'owner',createdAt:F.serverTimestamp()});
         await F.setDoc(F.doc(fs,'mosques',mref.id,'mosque_profile','main'),{name:data.mosqueName,address:data.address||'',logo:defaultLogo(data.mosqueName),pad:'',about:'',accountStart:iso(),publicTxns:'yes'});
+        await F.setDoc(F.doc(fs,'directory',mref.id),{name:data.mosqueName||'',address:data.address||'',division:'',district:'',upazila:'',union:'',ward:''});
         const localOrg=localStorage.getItem('mm_active_org');
         if(localOrg===data.phone || localOrg==='single-mosque'){
           for(const c of COLS.filter(x=>x!=='admins')){
@@ -419,7 +455,7 @@ async function pushSheets(quiet) {
 }
 let autoT, autoReady = false; setTimeout(() => autoReady = true, 8000);
 const autoBackup = () => { if (!SHEETS_AUTO || !SHEETS_URL || !autoReady || !me()) return; clearTimeout(autoT); autoT = setTimeout(() => pushSheets(true), 15000); };
-let loadedCollections = new Set(), committeeMigrationStarted = false;
+let committeeMigrationStarted = false;
 async function syncExistingCommitteeToMembers() {
   if (committeeMigrationStarted) return;
   committeeMigrationStarted = true;
@@ -548,6 +584,9 @@ function waLink(m) {
 const NOTE = { k: 'note', l: 'অতিরিক্ত তথ্য / কাস্টম নোট', t: 'textarea' };
 const REF = [{ k: 'voucher', l: 'ভাউচার/রসিদ নম্বর' }, { k: 'party', l: 'দাতা/প্রাপকের তথ্য' }, { k: 'ref', l: 'রেফারেন্স/ডকুমেন্ট' }, NOTE];
 const POSTS = ['সভাপতি', 'সহ-সভাপতি', 'সাধারণ সম্পাদক', 'যুগ্ম সাধারণ সম্পাদক', 'অর্থ সম্পাদক', 'কোষাধ্যক্ষ', 'সদস্য'];
+const DIV = { 'ঢাকা': 'ঢাকা,গাজীপুর,নারায়ণগঞ্জ,নরসিংদী,মানিকগঞ্জ,মুন্সীগঞ্জ,কিশোরগঞ্জ,টাঙ্গাইল,ফরিদপুর,গোপালগঞ্জ,মাদারীপুর,রাজবাড়ী,শরীয়তপুর', 'চট্টগ্রাম': 'চট্টগ্রাম,কক্সবাজার,কুমিল্লা,ফেনী,ব্রাহ্মণবাড়িয়া,চাঁদপুর,লক্ষ্মীপুর,নোয়াখালী,খাগড়াছড়ি,রাঙ্গামাটি,বান্দরবান', 'রাজশাহী': 'রাজশাহী,নাটোর,নওগাঁ,চাঁপাইনবাবগঞ্জ,পাবনা,বগুড়া,জয়পুরহাট,সিরাজগঞ্জ', 'খুলনা': 'খুলনা,বাগেরহাট,সাতক্ষীরা,যশোর,নড়াইল,মাগুরা,ঝিনাইদহ,কুষ্টিয়া,চুয়াডাঙ্গা,মেহেরপুর', 'বরিশাল': 'বরিশাল,ভোলা,পটুয়াখালী,পিরোজপুর,ঝালকাঠি,বরগুনা', 'সিলেট': 'সিলেট,মৌলভীবাজার,হবিগঞ্জ,সুনামগঞ্জ', 'রংপুর': 'রংপুর,দিনাজপুর,কুড়িগ্রাম,গাইবান্ধা,লালমনিরহাট,নীলফামারী,পঞ্চগড়,ঠাকুরগাঁও', 'ময়মনসিংহ': 'ময়মনসিংহ,জামালপুর,নেত্রকোণা,শেরপুর' };
+const DISTRICTS = Object.values(DIV).join(',').split(',');
+
 const E = {
   mosque_profile: ['মসজিদের তথ্য', [{ k: 'name', l: 'মসজিদের নাম', req: 1 }, { k: 'address', l: 'পূর্ণ ঠিকানা' }, { k: 'district', l: 'জেলা (মুসল্লিরা এখান থেকে মসজিদ খুঁজবে)', t: 'select', o: [['', '— নির্বাচন করুন —'], ...DISTRICTS.map((d) => [d, d])] }, { k: 'upazila', l: 'উপজেলা/থানা' }, { k: 'union', l: 'ইউনিয়ন/পৌরসভা' }, { k: 'ward', l: 'ওয়ার্ড নং' }, { k: 'founded', l: 'প্রতিষ্ঠাকাল (সন)' }, { k: 'logo', l: 'মসজিদের লোগো (ঐচ্ছিক)', t: 'file' }, { k: 'pad', l: 'মসজিদের প্যাড/লেটারহেড ছবি (ঐচ্ছিক)', t: 'file' }, { k: 'about', l: 'সংক্ষিপ্ত বিবরণ', t: 'textarea' },
     { k: 'accountStart', l: 'অ্যাপে হিসাব শুরুর তারিখ (এর আগের মাসের বকেয়া ধরা হবে না)', t: 'date' }, { k: 'publicTxns', l: 'মুসল্লিরা লেনদেনের তালিকা দেখবেন?', t: 'select', o: [['yes', 'হ্যাঁ'], ['no', 'না, শুধু সারসংক্ষেপ']] }, NOTE]],
@@ -683,7 +722,7 @@ V.contact = () => `<h2>যোগাযোগ ও সমস্যা জানা
 V.about = () => `<h2>About App</h2><div class="card"><h3>মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ</h3><p>সদস্য, কমিটি, উপদেষ্টা, অনুদানকারী, মাসিক চাঁদা, আয়-ব্যয়, ব্যাংক ও সম্পদের হিসাব সংরক্ষণের জন্য তৈরি।</p><p>Version: 1.0 · ডেভেলপার: গাজী মু. কাইছার উদ্দিন</p></div>`;
 V.manual = () => `<h2>ব্যবহার নির্দেশিকা</h2><div class="card"><ol><li>প্রথমে নিজের মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে অ্যাকাউন্ট খুলুন।</li><li>নিবন্ধনের সময় মসজিদের নাম, ঠিকানা, লোগো ও প্যাড দিন।</li><li>প্রোফাইল থেকে কমিটি ও অন্যান্য তথ্য যোগ করুন।</li><li>সদস্য যুক্ত করে মাসিক চাঁদা নিন; সদস্য নন এমন অনুদানকারীর অনুদান আয়-ব্যয় থেকে দাতা/প্রাপকের নামে লিখুন। উপদেষ্টা ও অনুদানকারীর তালিকা আলাদা।</li><li>আয়-ব্যয় ও ব্যাংক লেনদেন আলাদাভাবে লিখুন।</li><li>রিপোর্ট প্রিন্ট বা Excel হিসেবে সংরক্ষণ করুন।</li><li>ডেটা Firebase ক্লাউডে সংরক্ষিত হয়; একই মসজিদের অনুমোদিত ব্যবহারকারীরা নিজ নিজ ভূমিকা অনুযায়ী তথ্য দেখতে বা সম্পাদনা করতে পারবেন।</li></ol></div>`;
 V.pub = () => `<h2>এক নজরে আয়-ব্যয় বিবরণী</h2>${summary()}<div class="card"><h3>সাম্প্রতিক লেনদেন</h3>${prof().publicTxns === 'no' ? empty('বিস্তারিত তালিকা প্রকাশ করা হয়নি') : recent(15, false)}</div>`;
-V.home = () => `<h2>ড্যাশবোর্ড</h2>${summary(1)}<div class="card"><h3>সাম্প্রতিক লেনদেন</h3>${recent(8, 1)}</div>${USE_FIREBASE ? '' : '<p class="mute noprint">ডেমো মোড: ডেটা এই ব্রাউজারেই সংরক্ষিত। ক্লাউড সিঙ্কের জন্য Firebase সেটআপ প্রয়োজন।</p>'}`;
+V.home = () => { const p=prof(); const loc=[p.division,p.district,p.upazila,p.union,p.ward?('ওয়ার্ড '+p.ward):''].filter(Boolean).join(' › '); return `<h2>ড্যাশবোর্ড</h2><div class="card mosque-public-card"><div style="display:flex;align-items:center;gap:12px">${p.logo?`<img src="${p.logo}" alt="মসজিদের লোগো" style="width:68px;height:68px;object-fit:contain;border-radius:10px">`:''}<div><h3>${esc(p.name||'মসজিদের নাম পাওয়া যায়নি')}</h3><div>${esc(p.address||'ঠিকানা দেওয়া হয়নি')}</div></div></div>${loc?`<p><b>অবস্থান:</b> ${esc(loc)}</p>`:''}${p.founded?`<p><b>প্রতিষ্ঠাকাল:</b> ${bn(esc(p.founded))}</p>`:''}${p.about?`<p><b>মসজিদ পরিচিতি:</b> ${esc(p.about)}</p>`:''}${!p.name?'<p class="mute">মসজিদের তথ্য না এলে অ্যাডমিনকে প্রোফাইল সংরক্ষণ ও Firestore অনুমতি পরীক্ষা করতে বলুন।</p>':''}</div>${summary(1)}<div class="card"><h3>সাম্প্রতিক লেনদেন</h3>${recent(8, 1)}</div>${USE_FIREBASE ? '' : '<p class="mute noprint">ডেমো মোড: ডেটা এই ব্রাউজারেই সংরক্ষিত। ক্লাউড সিঙ্কের জন্য Firebase সেটআপ প্রয়োজন।</p>'}`; };
 
 V.members = () => {
   const q = ST.q.trim();
@@ -741,8 +780,6 @@ V.loginAdmin = () => {
   return `<div class="card login"><h2>মসজিদ অ্যাকাউন্টে প্রবেশ</h2><div class="bar2">${tabs}</div>${body}<p class="mute">ইমেইল ভেরিফিকেশন লিংক না পেলে Spam/Junk ফোল্ডার দেখুন। লগইন করার সময় ইমেইল যাচাই না থাকলে নতুন লিংক পাঠানো হবে।</p></div>`;
 };
 
-const DIV = { 'ঢাকা': 'ঢাকা,গাজীপুর,নারায়ণগঞ্জ,নরসিংদী,মানিকগঞ্জ,মুন্সীগঞ্জ,কিশোরগঞ্জ,টাঙ্গাইল,ফরিদপুর,গোপালগঞ্জ,মাদারীপুর,রাজবাড়ী,শরীয়তপুর', 'চট্টগ্রাম': 'চট্টগ্রাম,কক্সবাজার,কুমিল্লা,ফেনী,ব্রাহ্মণবাড়িয়া,চাঁদপুর,লক্ষ্মীপুর,নোয়াখালী,খাগড়াছড়ি,রাঙ্গামাটি,বান্দরবান', 'রাজশাহী': 'রাজশাহী,নাটোর,নওগাঁ,চাঁপাইনবাবগঞ্জ,পাবনা,বগুড়া,জয়পুরহাট,সিরাজগঞ্জ', 'খুলনা': 'খুলনা,বাগেরহাট,সাতক্ষীরা,যশোর,নড়াইল,মাগুরা,ঝিনাইদহ,কুষ্টিয়া,চুয়াডাঙ্গা,মেহেরপুর', 'বরিশাল': 'বরিশাল,ভোলা,পটুয়াখালী,পিরোজপুর,ঝালকাঠি,বরগুনা', 'সিলেট': 'সিলেট,মৌলভীবাজার,হবিগঞ্জ,সুনামগঞ্জ', 'রংপুর': 'রংপুর,দিনাজপুর,কুড়িগ্রাম,গাইবান্ধা,লালমনিরহাট,নীলফামারী,পঞ্চগড়,ঠাকুরগাঁও', 'ময়মনসিংহ': 'ময়মনসিংহ,জামালপুর,নেত্রকোণা,শেরপুর' };
-const DISTRICTS = Object.values(DIV).join(',').split(',');
 const divOf = (d) => Object.keys(DIV).find((k) => DIV[k].split(',').includes(d)) || '';
 const DIRS = { list: null };
 const isDev = () => !!me() && (me().email || '').toLowerCase() === OWNER.email;
@@ -754,14 +791,22 @@ const memberPanel = () => {
   const body = t === 'in' ? loginFormHtml('mlogin-pw')
     : t === 'up' ? `<form data-f="registerMember"><input type="hidden" name="mosqueId" value="${esc(ST.mm)}"><label>আপনার নাম<input name="nm" required></label><label>মোবাইল (ঐচ্ছিক)<input name="phone" type="tel" placeholder="01XXXXXXXXX"></label><label>ইমেইল<input name="email" type="email" required></label><label>পাসওয়ার্ড (৮+ অক্ষর, অক্ষর+সংখ্যা)<input name="pw" type="password" required></label><div class="row"><button class="pri">অ্যাকাউন্ট খুলুন</button></div><p class="mute">ইমেইল ভেরিফাই করার পর মসজিদের অ্যাডমিন অনুমোদন দিলে আপনি হিসাব ও তালিকা দেখতে পারবেন।</p></form>`
     : `<form data-f="reset"><label>নিবন্ধিত ইমেইল<input name="email" type="email" required></label><button class="pri">রিসেট লিংক পাঠান</button></form>`;
-  return `<button data-a="backMosque">← মসজিদ তালিকা</button><h3>${esc(m ? m.name : 'মসজিদ')}</h3><p class="mute">${esc(m ? m.address || '' : '')}</p><div class="bar2">${tabs}</div>${body}`;
+  return `<button data-a="backMosque">← মসজিদ তালিকা</button><div class="card" style="margin-top:10px">${m?.logo?`<img src="${m.logo}" alt="মসজিদের লোগো" style="width:82px;height:82px;object-fit:contain;border-radius:10px">`:''}<h3>${esc(m ? m.name : 'মসজিদ')}</h3><p>${esc(m ? m.address || '' : '')}</p><p class="mute">${esc([m?.division,m?.district,m?.upazila,m?.union,m?.ward?'ওয়ার্ড '+m.ward:''].filter(Boolean).join(' › '))}</p>${m?.founded?`<p>প্রতিষ্ঠাকাল: ${bn(esc(m.founded))}</p>`:''}${m?.about?`<p>${esc(m.about)}</p>`:''}</div><div class="bar2">${tabs}</div>${body}`;
 };
 const memberTab = () => {
   if (ST.mm) return memberPanel();
   loadDir();
-  const q = (ST.mq || '').trim(), dd = ST.md || '';
-  const l = (DIRS.list || []).filter((x) => (!dd || x.district === dd) && (!q || [x.name, x.address, x.upazila, x.union, x.ward].join(' ').includes(q)));
-  return `<label>জেলা<select data-s="md"><option value="">সব জেলা</option>${DISTRICTS.map((d) => `<option ${d === dd ? 'selected' : ''}>${d}</option>`).join('')}</select></label><label>খুঁজুন (মসজিদ/উপজেলা/ইউনিয়ন/ওয়ার্ড)<input data-s="mq" value="${esc(ST.mq || '')}"></label>${DIRS.err ? `<p class="mute">তালিকা আনা যায়নি: ${esc(DIRS.err)}</p>` : ''}${l.map((x) => `<button class="sm" style="display:block;width:100%;text-align:left;margin:6px 0" data-a="pickMosque" data-id="${x.id}"><b>${esc(x.name)}</b><br><span class="mute">${esc([divOf(x.district), x.district, x.upazila, x.union, x.ward ? 'ওয়ার্ড ' + x.ward : ''].filter(Boolean).join(' › ') || x.address || '')}</span></button>`).join('') || '<p class="mute">কোনো মসজিদ পাওয়া যায়নি।</p>'}`;
+  const all = DIRS.list || [], dv = ST.mdv || '', dd = ST.md || '', up = ST.mu || '', un = ST.mun || '', wd = ST.mw || '', q = (ST.mq || '').trim();
+  const districts = (dv ? (DIV[dv] || '').split(',') : DISTRICTS).filter(Boolean);
+  const byDiv = all.filter(x => !dv || (x.division || divOf(x.district)) === dv);
+  const upazilas = [...new Set(byDiv.filter(x => !dd || x.district === dd).map(x => x.upazila).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bn'));
+  const byDistrict = byDiv.filter(x => !dd || x.district === dd);
+  const unions = [...new Set(byDistrict.filter(x => !up || x.upazila === up).map(x => x.union).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bn'));
+  const byUpazila = byDistrict.filter(x => !up || x.upazila === up);
+  const wards = [...new Set(byUpazila.filter(x => !un || x.union === un).map(x => String(x.ward || '')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'bn',{numeric:true}));
+  const l = all.filter(x => (!dv || (x.division || divOf(x.district)) === dv) && (!dd || x.district === dd) && (!up || x.upazila === up) && (!un || x.union === un) && (!wd || String(x.ward||'') === wd) && (!q || [x.name,x.address,x.upazila,x.union,x.ward].join(' ').includes(q)));
+  const opts = (items, selected, placeholder) => `<option value="">${placeholder}</option>${items.map(v=>`<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(v)}</option>`).join('')}`;
+  return `<div class="grid"><label>বিভাগ<select data-s="mdv">${opts(Object.keys(DIV),dv,'সব বিভাগ')}</select></label><label>জেলা<select data-s="md" ${dv?'':'disabled'}>${opts(districts,dd,'সব জেলা')}</select></label><label>উপজেলা<select data-s="mu" ${dd?'':'disabled'}>${opts(upazilas,up,'সব উপজেলা')}</select></label><label>ইউনিয়ন/পৌরসভা<select data-s="mun" ${up?'':'disabled'}>${opts(unions,un,'সব ইউনিয়ন/পৌরসভা')}</select></label><label>ওয়ার্ড<select data-s="mw" ${un?'':'disabled'}>${opts(wards,wd,'সব ওয়ার্ড')}</select></label></div><label>মসজিদের নাম/ঠিকানা দিয়ে খুঁজুন<input data-s="mq" value="${esc(ST.mq || '')}" placeholder="মসজিদের নাম বা ঠিকানা"></label>${DIRS.err ? `<p class="mute">তালিকা আনা যায়নি: ${esc(DIRS.err)}</p>` : ''}${l.map((x) => `<button class="sm" style="display:block;width:100%;text-align:left;margin:6px 0" data-a="pickMosque" data-id="${x.id}"><b>${esc(x.name)}</b><br><span class="mute">${esc([x.division||divOf(x.district),x.district,x.upazila,x.union,x.ward?'ওয়ার্ড '+x.ward:''].filter(Boolean).join(' › ')||x.address||'')}</span></button>`).join('') || '<p class="mute">এই এলাকায় কোনো নিবন্ধিত মসজিদ পাওয়া যায়নি।</p>'}`;
 };
 V.pending = () => `<div class="card login"><h2>অনুমোদনের অপেক্ষায়</h2><p>আপনার অ্যাকাউন্ট তৈরি হয়েছে। মসজিদের অ্যাডমিন অনুমোদন দিলে আপনি হিসাব, সদস্য তালিকা ও অনুদান দেখতে পারবেন।</p><button data-a="logout">লগআউট</button></div>`;
 V.devpanel = () => { if (!isDev()) return empty('এই পাতা শুধু ডেভেলপারের জন্য।'); loadDir(); const q = (ST.mq || '').trim(), l = (DIRS.list || []).filter((x) => !q || [x.name, x.address, x.district, x.upazila].join(' ').includes(q)); return `<h2>ডেভেলপার প্যানেল</h2><div class="card"><p>নিবন্ধিত মসজিদ: <b>${bn(String((DIRS.list || []).length))}</b> টি</p><label>খুঁজুন<input data-s="mq" value="${esc(ST.mq || '')}"></label></div><div class="card scroll"><table><tr><th>মসজিদ</th><th>জেলা</th><th>উপজেলা/ইউনিয়ন</th><th>ঠিকানা</th></tr>${l.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.district || '')}</td><td>${esc([x.upazila, x.union].filter(Boolean).join(', '))}</td><td>${esc(x.address || '')}</td></tr>`).join('')}</table></div><p class="mute">নিরাপত্তার জন্য এখানে শুধু প্রকাশ্য মসজিদ-তালিকা আছে; মসজিদের হিসাব বা সদস্যের তথ্য নেই।</p>`; };
@@ -786,7 +831,7 @@ function render() {
   const r = setupPending ? 'setup' : pend ? 'pending' : (adm ? (route === 'login' ? 'home' : route) : 'login');
   const view = setupPending ? V.setup : pend ? V.pending : (adm ? (V[r] || V.home) : V.login);
   const nav = adm ? (isDev() ? NAV_A.concat([['devpanel', 'ডেভেলপার প্যানেল']]) : NAV_A) : [];
-  $('#app').innerHTML = `<header class="top"><img src="${logoFor(p)}" alt="মসজিদের লোগো"><h1>${esc(p.name) || 'মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ'}<br><small>${esc(p.address)}</small></h1>${adm ? `${canManage()?`<button class="noprint notify-btn" data-a="notifications" aria-label="নোটিফিকেশন">🔔${S.admins.filter(x=>x.role==='pending').length?`<span class="notify-count">${bn(S.admins.filter(x=>x.role==='pending').length)}</span>`:''}</button>`:''}<a href="#adminProfile" style="color:inherit;text-decoration:none;display:flex;align-items:center;gap:6px">${avatar(me(), 26)}<small>${esc(me().name)}</small></a><button class="noprint" data-a="menu" aria-label="আরও">⋮</button>` : ''}</header><nav class="tabs">${nav.map(([k, n]) => `<a href="#${k}" class="${k === r ? 'on' : ''}">${n}</a>`).join('')}</nav><main class="${p.pad?'has-pad':''}">${p.pad?`<img class="pad-bg" src="${p.pad}" alt="">`:''}<table class="pf"><thead><tr><td><div class="pf-sp"></div></td></tr></thead><tfoot><tr><td><div class="pf-sp f"></div></td></tr></tfoot><tbody><tr><td><div class="print-letterhead">${p.pad?'':`<img class="logo" src="${logoFor(p)}" alt="লোগো"><h1>${esc(p.name)||'মসজিদের নাম'}</h1><p>${esc(p.address)}</p><p>${p.founded?'প্রতিষ্ঠাকাল: '+bn(esc(p.founded))+' · ':''}মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ</p>`}<div class="rule"></div></div>${view()}${signRow()}</td></tr></tbody></table></main>`;
+  $('#app').innerHTML = `<header class="top"><img src="${logoFor(p)}" alt="মসজিদের লোগো"><h1>${esc(p.name) || 'মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ'}<br><small>${esc(p.address)}</small></h1>${adm ? `${canManage()?`<button class="noprint notify-btn" data-a="notifications" aria-label="নোটিফিকেশন">🔔<span class="notify-count">${bn(String(S.admins.filter(x=>x.role==='pending').length))}</span></button>`:''}<a href="#adminProfile" style="color:inherit;text-decoration:none;display:flex;align-items:center;gap:6px">${avatar(me(), 26)}<small>${esc(me().name)}</small></a><button class="noprint" data-a="menu" aria-label="আরও">⋮</button>` : ''}</header><nav class="tabs">${nav.map(([k, n]) => `<a href="#${k}" class="${k === r ? 'on' : ''}">${n}</a>`).join('')}</nav><main class="${p.pad?'has-pad':''}">${p.pad?`<img class="pad-bg" src="${p.pad}" alt="">`:''}<table class="pf"><thead><tr><td><div class="pf-sp"></div></td></tr></thead><tfoot><tr><td><div class="pf-sp f"></div></td></tr></tfoot><tbody><tr><td><div class="print-letterhead">${p.pad?'':`<img class="logo" src="${logoFor(p)}" alt="লোগো"><h1>${esc(p.name)||'মসজিদের নাম'}</h1><p>${esc(p.address)}</p><p>${p.founded?'প্রতিষ্ঠাকাল: '+bn(esc(p.founded))+' · ':''}মসজিদ ব্যবস্থাপনা ও হিসাবরক্ষণ</p>`}<div class="rule"></div></div>${view()}${signRow()}</td></tr></tbody></table></main>`;
   if (fid) { const e = document.getElementById(fid); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch {} } }
 }
 
@@ -874,7 +919,7 @@ let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else { const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0; if (away > 10 * 60 * 1000 && me()) { A.logout(); toast('নিরাপত্তার জন্য আপনাকে লগআউট করা হয়েছে'); } } });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) { const safe=['menu','logout','close','range','csv','localBackup','tab','lt','ledger','dueSummary','printMembers','editAdmin']; if(me()&&!canManage()&&!safe.includes(b.dataset.a)){e.preventDefault();return toast('আপনার অ্যাকাউন্টে শুধু দেখার অনুমতি আছে।');} A[b.dataset.a]?.(b.dataset); } });
 document.addEventListener('input', (e) => { const k = e.target.dataset.s; if (k) { ST[k] = e.target.value; later(); } });
-document.addEventListener('change', (e) => {  });
+document.addEventListener('change', (e) => { const k=e.target.dataset.s; if(!k)return; ST[k]=e.target.value; if(k==='mdv'){ST.md='';ST.mu='';ST.mun='';ST.mw='';} if(k==='md'){ST.mu='';ST.mun='';ST.mw='';} if(k==='mu'){ST.mun='';ST.mw='';} if(k==='mun'){ST.mw='';} later(); });
 document.addEventListener('submit', async (e) => {
   const f = e.target;
   if (f instanceof HTMLFormElement && f.dataset.f) {
